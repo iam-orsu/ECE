@@ -583,6 +583,25 @@ button {
   z-index: 5;
 }
 
+.parts-rail.locked {
+  opacity: 0.52;
+  pointer-events: none;
+}
+
+.seg-btn:disabled,
+.btn-secondary:disabled,
+.btn-danger:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.hint-chip.sim-live {
+  border-color: var(--success);
+  color: var(--success);
+  background: rgba(240, 253, 244, 0.96);
+  font-weight: 500;
+}
+
 .hint-chip {
   pointer-events: auto;
   max-width: calc(100vw - 440px);

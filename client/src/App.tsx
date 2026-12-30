@@ -73,6 +73,9 @@ export const App: React.FC = () => {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   const [board, setBoard] = useState<BoardJson | null>(null);
+  const boardRef = useRef<BoardJson | null>(null);
+  boardRef.current = board;
+  const heldButtonIdsRef = useRef<Set<string>>(new Set());
   const [historyState, setHistoryState] = useState<{ items: BoardJson[]; index: number }>({
     items: [],
     index: 0,
@@ -253,42 +256,121 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const handleRunSim = useCallback(async (targetBoard?: BoardJson) => {
-    const b = targetBoard ?? board;
-    if (!b) return null;
-    const runId = ++simRunIdRef.current;
-    setSimBusy(true);
-    try {
-      const res = await runBoardSimulation(b);
-      if (runId !== simRunIdRef.current) return null;
-      setSimResult(res);
-      setProbes((prev) =>
-        prev.map((p) => ({
-          ...p,
-          volts: res.nodeMap[p.node] ?? 0,
-        }))
-      );
-      if (!res.ok) {
-        showToast("Check simulation warnings");
-      } else {
-        const litCount = res.leds.filter((l) => l.isOn).length;
-        showToast(
-          res.leds.length > 0
-            ? `Simulated: ${litCount}/${res.leds.length} LED(s) ON`
-            : "Simulation complete"
+  const handleRunSim = useCallback(
+    async (targetBoard?: BoardJson, options?: { silent?: boolean }) => {
+      const b = targetBoard ?? boardRef.current;
+      if (!b) return null;
+      if (!options?.silent) {
+        setArmedPart(null);
+        setTool((prev) => (prev === "probe" ? "probe" : "select"));
+      }
+      const runId = ++simRunIdRef.current;
+      setSimBusy(true);
+      try {
+        const res = await runBoardSimulation(b);
+        if (runId !== simRunIdRef.current) return null;
+        setSimResult(res);
+        setProbes((prev) =>
+          prev.map((p) => ({
+            ...p,
+            volts: res.nodeMap[p.node] ?? 0,
+          }))
         );
+        if (!options?.silent) {
+          if (!res.ok) {
+            showToast("Check simulation warnings");
+          } else {
+            const litCount = res.leds.filter((l) => l.isOn).length;
+            showToast(
+              res.leds.length > 0
+                ? `Simulated: ${litCount}/${res.leds.length} LED(s) ON`
+                : "Simulation complete"
+            );
+          }
+        }
+        return res;
+      } catch (err) {
+        if (runId !== simRunIdRef.current) return null;
+        showToast(err instanceof Error ? err.message : "Simulation failed");
+        return null;
+      } finally {
+        if (runId === simRunIdRef.current) {
+          setSimBusy(false);
+        }
       }
-      return res;
-    } catch (err) {
-      if (runId !== simRunIdRef.current) return null;
-      showToast(err instanceof Error ? err.message : "Simulation failed");
-      return null;
-    } finally {
-      if (runId === simRunIdRef.current) {
-        setSimBusy(false);
-      }
+    },
+    [showToast]
+  );
+
+  const handleStopSim = useCallback(() => {
+    simRunIdRef.current++;
+    tranRunIdRef.current++;
+    if (heldButtonIdsRef.current.size > 0 && boardRef.current) {
+      const held = heldButtonIdsRef.current;
+      heldButtonIdsRef.current = new Set();
+      const restored: BoardJson = {
+        ...boardRef.current,
+        components: boardRef.current.components.map((c) =>
+          held.has(c.id) ? { ...c, props: { ...c.props, pressed: false } } : c
+        ),
+      };
+      boardRef.current = restored;
+      setBoard(restored);
     }
-  }, [board, showToast]);
+    setSimResult(null);
+    setTranResult(null);
+    setProbes([]);
+    setSimBusy(false);
+  }, []);
+
+  const handleButtonPressChange = useCallback(
+    (compId: string, pressed: boolean) => {
+      const curr = boardRef.current;
+      if (!curr) return;
+      if (pressed) heldButtonIdsRef.current.add(compId);
+      else heldButtonIdsRef.current.delete(compId);
+
+      const nextBoard: BoardJson = {
+        ...curr,
+        components: curr.components.map((c) =>
+          c.id === compId ? { ...c, props: { ...c.props, pressed } } : c
+        ),
+      };
+      boardRef.current = nextBoard;
+      setBoard(nextBoard);
+      void handleRunSim(nextBoard, { silent: true });
+    },
+    [handleRunSim]
+  );
+
+  const handleSwitchToggle = useCallback(
+    (compId: string) => {
+      const curr = boardRef.current;
+      if (!curr) return;
+      const comp = curr.components.find((c) => c.id === compId);
+      if (!comp) return;
+      const isB = comp.props?.position === "B" || comp.props?.closed === false;
+      const nextPos = isB ? "A" : "B";
+      const nextBoard: BoardJson = {
+        ...curr,
+        components: curr.components.map((c) =>
+          c.id === compId
+            ? { ...c, props: { ...c.props, position: nextPos, closed: nextPos === "A" } }
+            : c
+        ),
+      };
+      boardRef.current = nextBoard;
+      setBoard(nextBoard);
+      showToast(`${comp.ref} switched to Position ${nextPos}`);
+      void handleRunSim(nextBoard, { silent: true });
+    },
+    [handleRunSim, showToast]
+  );
+
+  const handlePotSelect = useCallback((compId: string) => {
+    setSelected({ kind: "component", id: compId });
+    setInspectorOpen(true);
+  }, []);
 
   const handleRunWaveforms = useCallback(
     async (stopMs = tranStopMs) => {
@@ -468,6 +550,8 @@ export const App: React.FC = () => {
     setSelected(null);
   }, [board, selected, handleBoardChange]);
 
+  const simActive = Boolean(simResult);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -477,7 +561,7 @@ export const App: React.FC = () => {
         void handleSave();
         return;
       }
-      if (inInput) return;
+      if (inInput || simActive) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         undo();
@@ -492,7 +576,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave, undo, redo, rotateSelected, deleteSelected]);
+  }, [handleSave, undo, redo, rotateSelected, deleteSelected, simActive]);
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -621,6 +705,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`seg-btn ${tool === "trace" ? "active" : ""}`}
+              disabled={simActive}
               onClick={() => {
                 setTool("trace");
                 setArmedPart(null);
@@ -631,6 +716,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`seg-btn ${tool === "via" ? "active" : ""}`}
+              disabled={simActive}
               onClick={() => {
                 setTool("via");
                 setArmedPart(null);
@@ -655,6 +741,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`seg-btn ${tool === "delete" ? "active" : ""}`}
+              disabled={simActive}
               onClick={() => {
                 setTool("delete");
                 setArmedPart(null);
@@ -708,12 +795,8 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="tool-btn icon-only"
-              onClick={() => {
-                setSimResult(null);
-                setTranResult(null);
-                setProbes([]);
-              }}
-              title="Stop simulation and clear probes"
+              onClick={handleStopSim}
+              title="Stop simulation and unlock editing"
             >
               <Square size={11} fill="currentColor" />
             </button>
@@ -736,7 +819,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="tool-btn icon-only"
-            disabled={historyState.index <= 0}
+            disabled={simActive || historyState.index <= 0}
             onClick={undo}
             title="Undo (Ctrl+Z)"
           >
@@ -745,7 +828,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="tool-btn icon-only"
-            disabled={historyState.index >= historyState.items.length - 1}
+            disabled={simActive || historyState.index >= historyState.items.length - 1}
             onClick={redo}
             title="Redo (Ctrl+Y)"
           >
@@ -873,9 +956,11 @@ export const App: React.FC = () => {
       </header>
 
       <div className="workspace">
-        <aside className="parts-rail">
+        <aside className={`parts-rail ${simActive ? "locked" : ""}`}>
           <div className="panel-head">
-            <span className="panel-head-title">Components</span>
+            <span className="panel-head-title">
+              {simActive ? "Locked (Sim)" : "Components"}
+            </span>
             <span className="panel-count mono">{filteredCatalog.length}</span>
           </div>
           <div className="rail-search-wrap">
@@ -928,12 +1013,16 @@ export const App: React.FC = () => {
             armedPart={armedPart}
             selectedId={selected}
             layers={layers}
+            simActive={simActive}
             simLedStates={simResult?.ledStateMap}
             drcIssues={drcReport?.issues}
             highlightedTraceIds={netHighlight.traceIds}
             highlightedViaIds={netHighlight.viaIds}
             probes={probes}
             onProbeClick={(t) => void handleProbeClick(t)}
+            onButtonPressChange={handleButtonPressChange}
+            onSwitchToggle={handleSwitchToggle}
+            onPotSelect={handlePotSelect}
             onSelect={setSelected}
             onBoardChange={handleBoardChange}
             onPartPlaced={() => setArmedPart(null)}
@@ -941,8 +1030,12 @@ export const App: React.FC = () => {
           />
 
           <div className="viewport-overlay">
-            <div className="hint-chip">
-              {armedPart
+            <div className={`hint-chip ${simActive ? "sim-live" : ""}`}>
+              {simActive
+                ? tool === "probe"
+                  ? "SIM LIVE · Probe mode: click any trace, pad, or via to measure voltage"
+                  : "SIM LIVE · Hold push buttons to press · Click switches to flip · Stop to edit"
+                : armedPart
                 ? `Click board to place ${SHORT_LABELS[armedPart.slug] || armedPart.name} (Esc cancels)`
                 : netHighlight.netNode !== null
                   ? `Highlighted Net N${netHighlight.netNode} (${netHighlight.traceIds.size} trace(s), ${netHighlight.viaIds.size} via(s))`
@@ -1044,12 +1137,8 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="sim-close"
-                    onClick={() => {
-                      setSimResult(null);
-                      setTranResult(null);
-                      setProbes([]);
-                    }}
-                    title="Close results"
+                    onClick={handleStopSim}
+                    title="Stop simulation and unlock editing"
                   >
                     <X size={13} />
                   </button>
@@ -1210,6 +1299,7 @@ export const App: React.FC = () => {
                     <label>Reference</label>
                     <input
                       value={selectedComp.ref}
+                      disabled={simActive}
                       onChange={(e) =>
                         handleBoardChange(
                           {
@@ -1381,11 +1471,17 @@ export const App: React.FC = () => {
                       type="button"
                       className="btn-secondary"
                       style={{ flex: 1 }}
+                      disabled={simActive}
                       onClick={rotateSelected}
                     >
                       <RotateCw size={13} /> Rotate
                     </button>
-                    <button type="button" className="btn-danger" onClick={deleteSelected}>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      disabled={simActive}
+                      onClick={deleteSelected}
+                    >
                       <Trash2 size={13} />
                     </button>
                   </div>
@@ -1395,6 +1491,7 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-danger"
                   style={{ width: "100%" }}
+                  disabled={simActive}
                   onClick={deleteSelected}
                 >
                   <Trash2 size={13} /> Delete Trace

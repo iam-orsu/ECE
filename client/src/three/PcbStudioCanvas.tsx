@@ -42,6 +42,7 @@ interface PcbStudioCanvasProps {
   armedPart: CatalogComponent | null;
   selectedId: { kind: "component" | "trace" | "via"; id: string } | null;
   layers: StudioLayerState;
+  simActive?: boolean;
   simLedStates?: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
   drcIssues?: DrcIssue[];
   highlightedTraceIds?: Set<string>;
@@ -53,6 +54,9 @@ interface PcbStudioCanvasProps {
     x: number;
     y: number;
   }) => void;
+  onButtonPressChange?: (compId: string, pressed: boolean) => void;
+  onSwitchToggle?: (compId: string) => void;
+  onPotSelect?: (compId: string) => void;
   onSelect: (sel: { kind: "component" | "trace" | "via"; id: string } | null) => void;
   onBoardChange: (next: BoardJson, recordHistory: boolean) => void;
   onPartPlaced: () => void;
@@ -248,12 +252,16 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      simActive = false,
       simLedStates,
       drcIssues = [],
       highlightedTraceIds,
       highlightedViaIds,
       probes = [],
       onProbeClick,
+      onButtonPressChange,
+      onSwitchToggle,
+      onPotSelect,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -298,7 +306,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      simActive,
       onProbeClick,
+      onButtonPressChange,
+      onSwitchToggle,
+      onPotSelect,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -312,12 +324,18 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      simActive,
       onProbeClick,
+      onButtonPressChange,
+      onSwitchToggle,
+      onPotSelect,
       onSelect,
       onBoardChange,
       onPartPlaced,
       onCursorMove,
     };
+
+    const pressedButtonRef = useRef<string | null>(null);
 
     const dragRef = useRef<{
       id: string;
@@ -609,6 +627,67 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       const onPointerDown = (e: PointerEvent) => {
         if (e.button !== 0) return;
         const s = stateRef.current;
+
+        // Simulation Mode: lock all board editing; only allow probes, camera orbit, and live hardware controls
+        if (s.simActive) {
+          if (s.tool === "probe") {
+            const hitProbe = getBoardPlaneHit(e.clientX, e.clientY);
+            if (!hitProbe) return;
+            const bpProbe = worldToBoard(
+              hitProbe.x,
+              hitProbe.z,
+              s.board.board.widthMm,
+              s.board.board.heightMm
+            );
+            const padInfo = findNearestPadInfo(bpProbe.x, bpProbe.y, 2.5);
+            if (padInfo) {
+              s.onProbeClick?.({
+                kind: "pad",
+                id: `${padInfo.compId}:${padInfo.padId}`,
+                x: padInfo.pt.x,
+                y: padInfo.pt.y,
+              });
+              return;
+            }
+            const nearVia = s.board.vias.find(
+              (v) => Math.hypot(bpProbe.x - v.x, bpProbe.y - v.y) <= v.outerDiameterMm + 1.2
+            );
+            if (nearVia) {
+              s.onProbeClick?.({ kind: "via", id: nearVia.id, x: nearVia.x, y: nearVia.y });
+              return;
+            }
+            const trId = pickTraceId(e.clientX, e.clientY);
+            if (trId) {
+              s.onProbeClick?.({ kind: "trace", id: trId, x: bpProbe.x, y: bpProbe.y });
+            }
+            return;
+          }
+
+          const compId = pickComponentId(e.clientX, e.clientY);
+          if (compId) {
+            const comp = s.board.components.find((c) => c.id === compId);
+            if (comp?.catalogSlug === "push_button") {
+              controls.enabled = false;
+              pressedButtonRef.current = compId;
+              const meshGroup = compMeshMapRef.current.get(compId);
+              if (meshGroup) meshGroup.position.y = -0.45;
+              renderer.domElement.style.cursor = "grabbing";
+              s.onButtonPressChange?.(compId, true);
+              return;
+            }
+            if (comp?.catalogSlug === "switch_toggle") {
+              s.onSwitchToggle?.(compId);
+              return;
+            }
+            if (comp?.catalogSlug === "potentiometer") {
+              s.onPotSelect?.(compId);
+              return;
+            }
+          }
+          // Empty space or non-interactive part: let OrbitControls orbit/zoom/pan freely
+          return;
+        }
+
         const hit = getBoardPlaneHit(e.clientX, e.clientY);
         if (!hit) return;
 
@@ -851,9 +930,37 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         if (draftTraceRef.current.length > 0) {
           updateDraftLine(snapped);
         }
+
+        // Hover pointer feedback on interactive controls during Simulation Mode
+        if (s.simActive && s.tool !== "probe" && !pressedButtonRef.current && e.buttons === 0) {
+          const hoverId = pickComponentId(e.clientX, e.clientY);
+          const hoverComp = hoverId
+            ? s.board.components.find((c) => c.id === hoverId)
+            : undefined;
+          const isInteractive =
+            hoverComp?.catalogSlug === "push_button" ||
+            hoverComp?.catalogSlug === "switch_toggle" ||
+            hoverComp?.catalogSlug === "potentiometer";
+          renderer.domElement.style.cursor = isInteractive ? "pointer" : "default";
+        }
+      };
+
+      const releaseHeldButton = () => {
+        if (!pressedButtonRef.current) return;
+        const btnId = pressedButtonRef.current;
+        pressedButtonRef.current = null;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = "default";
+        const meshGroup = compMeshMapRef.current.get(btnId);
+        if (meshGroup) meshGroup.position.y = 0;
+        stateRef.current.onButtonPressChange?.(btnId, false);
       };
 
       const onPointerUp = () => {
+        if (pressedButtonRef.current) {
+          releaseHeldButton();
+          return;
+        }
         if (!dragRef.current) return;
         const drag = dragRef.current;
         dragRef.current = null;
@@ -876,6 +983,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
 
       const onDoubleClick = () => {
         const s = stateRef.current;
+        if (s.simActive) return;
         if (s.tool === "trace" && draftTraceRef.current.length >= 2) {
           s.onBoardChange(
             {
@@ -921,6 +1029,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       renderer.domElement.addEventListener("pointerdown", onPointerDown);
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", releaseHeldButton);
+      window.addEventListener("blur", releaseHeldButton);
       renderer.domElement.addEventListener("dblclick", onDoubleClick);
       window.addEventListener("keydown", onKeyDown);
 
@@ -971,6 +1081,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", releaseHeldButton);
+        window.removeEventListener("blur", releaseHeldButton);
         renderer.domElement.removeEventListener("dblclick", onDoubleClick);
         window.removeEventListener("keydown", onKeyDown);
         disposeObjectTree(boardGroup, true);
@@ -1211,7 +1323,10 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         const ledColor = typeof comp.props?.ledColor === "string" ? comp.props.ledColor : "";
         const simBrightness = simLedStates?.[comp.id]?.brightness ?? 0;
         const pressedOffset =
-          comp.catalogSlug === "push_button" && comp.props?.pressed === true ? -0.45 : 0;
+          comp.catalogSlug === "push_button" &&
+          (comp.props?.pressed === true || pressedButtonRef.current === comp.id)
+            ? -0.45
+            : 0;
         const visualKey = `${comp.catalogSlug}|${ledColor}|${simBrightness.toFixed(2)}`;
 
         if (existing && existing.userData.visualKey === visualKey) {
@@ -1262,11 +1377,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       };
     }, [board.components, board.board.widthMm, board.board.heightMm, layers.components, simLedStates]);
 
-    // Update selection ring
+    // Update selection ring (hidden during Simulation Mode so hardware feels live, not selected)
     useEffect(() => {
       const selRing = selRingRef.current;
       if (!selRing) return;
-      if (selectedId?.kind !== "component") {
+      if (simActive || selectedId?.kind !== "component") {
         selRing.visible = false;
         return;
       }
@@ -1288,7 +1403,20 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       selRing.position.set(pos.x, 0, pos.z);
       selRing.rotation.y = (-comp.rotation * Math.PI) / 180;
       selRing.visible = true;
-    }, [selectedId, board]);
+    }, [selectedId, board, simActive]);
+
+    // Cleanly cancel any pending drag, draft trace, or held button when switching modes
+    useEffect(() => {
+      if (simActive) {
+        dragRef.current = null;
+        draftTraceRef.current = [];
+        if (draftLineRef.current) draftLineRef.current.visible = false;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+      } else if (pressedButtonRef.current) {
+        pressedButtonRef.current = null;
+        if (controlsRef.current) controlsRef.current.enabled = true;
+      }
+    }, [simActive]);
 
     // Load real 3D ghost preview when placing a new part from the sidebar
     useEffect(() => {
