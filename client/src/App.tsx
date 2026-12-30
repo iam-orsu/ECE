@@ -17,6 +17,7 @@ import {
   Redo2,
   RotateCw,
   Save,
+  Search,
   Square,
   Trash2,
   Undo2,
@@ -508,9 +509,18 @@ export const App: React.FC = () => {
     <div className="studio-shell">
       <header className="topbar">
         <div className="topbar-section">
-          <div className="brand-mark" title="ECE Studio 3D">
-            <Cpu size={14} />
+          <div className="brand-group">
+            <div className="brand-mark" title="Instacks ECE Simulations">
+              <Cpu size={15} />
+            </div>
+            <div className="brand-text">
+              <span className="brand-title">INSTACKS</span>
+              <span className="brand-sub">ECE Lab</span>
+            </div>
           </div>
+
+          <div className="divider" />
+
           <select
             className="board-select"
             value={activeProject?.id ?? ""}
@@ -524,7 +534,7 @@ export const App: React.FC = () => {
           </select>
           <button
             type="button"
-            className="tool-btn"
+            className="tool-btn icon-only"
             onClick={() => void handleNewBoard()}
             title="New PCB Board"
           >
@@ -550,80 +560,82 @@ export const App: React.FC = () => {
 
           <div className="divider" />
 
-          <button
-            type="button"
-            className={`tool-btn ${tool === "select" && !armedPart ? "active" : ""}`}
-            onClick={() => {
-              setTool("select");
-              setArmedPart(null);
-            }}
-          >
-            <MousePointer2 size={13} /> Select
-          </button>
-          <button
-            type="button"
-            className={`tool-btn ${tool === "trace" ? "active" : ""}`}
-            onClick={() => {
-              setTool("trace");
-              setArmedPart(null);
-            }}
-          >
-            <Waypoints size={13} /> Trace
-          </button>
-          <button
-            type="button"
-            className={`tool-btn ${tool === "via" ? "active" : ""}`}
-            onClick={() => {
-              setTool("via");
-              setArmedPart(null);
-            }}
-          >
-            <CircleDot size={13} /> Via
-          </button>
-          <button
-            type="button"
-            className={`tool-btn ${tool === "probe" ? "active" : ""}`}
-            onClick={() => {
-              setTool("probe");
-              setArmedPart(null);
-              if (!simResult) {
-                void handleRunSim();
-              }
-            }}
-            title="Click any trace, pad, or via to measure voltage"
-          >
-            <Crosshair size={13} /> Probe
-          </button>
-          <button
-            type="button"
-            className={`tool-btn ${tool === "delete" ? "active" : ""}`}
-            onClick={() => {
-              setTool("delete");
-              setArmedPart(null);
-            }}
-            title="Delete mode"
-          >
-            <Trash2 size={13} />
-          </button>
+          <div className="seg-group" role="group" aria-label="Editor tools">
+            <button
+              type="button"
+              className={`seg-btn ${tool === "select" && !armedPart ? "active" : ""}`}
+              onClick={() => {
+                setTool("select");
+                setArmedPart(null);
+              }}
+            >
+              <MousePointer2 size={12} /> Select
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${tool === "trace" ? "active" : ""}`}
+              onClick={() => {
+                setTool("trace");
+                setArmedPart(null);
+              }}
+            >
+              <Waypoints size={12} /> Trace
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${tool === "via" ? "active" : ""}`}
+              onClick={() => {
+                setTool("via");
+                setArmedPart(null);
+              }}
+            >
+              <CircleDot size={12} /> Via
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${tool === "probe" ? "active" : ""}`}
+              onClick={() => {
+                setTool("probe");
+                setArmedPart(null);
+                if (!simResult) {
+                  void handleRunSim();
+                }
+              }}
+              title="Click any trace, pad, or via to measure voltage"
+            >
+              <Crosshair size={12} /> Probe
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${tool === "delete" ? "active" : ""}`}
+              onClick={() => {
+                setTool("delete");
+                setArmedPart(null);
+              }}
+              title="Delete mode"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
 
-          <div className="divider" />
-
-          <button
-            type="button"
-            className={`layer-btn ${activeLayer === "top" ? "top-active" : ""}`}
-            onClick={() => setActiveLayer("top")}
-          >
-            <span className="layer-dot" style={{ background: "var(--copper-top)" }} />
-            Top
-          </button>
-          <button
-            type="button"
-            className={`layer-btn ${activeLayer === "bottom" ? "bottom-active" : ""}`}
-            onClick={() => setActiveLayer("bottom")}
-          >
-            <span className="layer-dot" style={{ background: "var(--copper-bottom)" }} />
-            Bottom
-          </button>
+          <div className="seg-group" role="group" aria-label="Active copper layer">
+            <button
+              type="button"
+              className={`seg-btn ${activeLayer === "top" ? "top-active" : ""}`}
+              onClick={() => setActiveLayer("top")}
+            >
+              <span className="layer-dot" style={{ background: "var(--copper-top)" }} />
+              Top
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${activeLayer === "bottom" ? "bottom-active" : ""}`}
+              onClick={() => setActiveLayer("bottom")}
+            >
+              <span className="layer-dot" style={{ background: "var(--copper-bottom)" }} />
+              Bottom
+            </button>
+          </div>
         </div>
 
         <div className="topbar-section">
@@ -634,13 +646,13 @@ export const App: React.FC = () => {
             onClick={() => void handleRunSim()}
             title="Run real ngspice WASM simulation on this board"
           >
-            <Play size={12} fill="currentColor" />
+            <Play size={11} fill="currentColor" />
             {simBusy ? "Solving..." : simResult ? "Re-run" : "Run"}
           </button>
           {simResult && (
             <button
               type="button"
-              className="tool-btn"
+              className="tool-btn icon-only"
               onClick={() => {
                 setSimResult(null);
                 setTranResult(null);
@@ -656,7 +668,7 @@ export const App: React.FC = () => {
 
           <select
             className="board-select"
-            style={{ width: 90 }}
+            style={{ width: 88 }}
             value={snapMm}
             onChange={(e) => setSnapMm(Number(e.target.value))}
             title="Drag snap grid"
@@ -668,7 +680,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className="tool-btn"
+            className="tool-btn icon-only"
             disabled={historyState.index <= 0}
             onClick={undo}
             title="Undo (Ctrl+Z)"
@@ -677,7 +689,7 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            className="tool-btn"
+            className="tool-btn icon-only"
             disabled={historyState.index >= historyState.items.length - 1}
             onClick={redo}
             title="Redo (Ctrl+Y)"
@@ -686,12 +698,15 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            className={`tool-btn ${inspectorOpen ? "active" : ""}`}
+            className={`tool-btn icon-only ${inspectorOpen ? "active" : ""}`}
             onClick={() => setInspectorOpen((o) => !o)}
             title="Toggle Inspector"
           >
             <PanelRight size={14} />
           </button>
+
+          <div className="divider" />
+
           <input
             ref={fileInputRef}
             type="file"
@@ -780,10 +795,15 @@ export const App: React.FC = () => {
 
       <div className="workspace">
         <aside className="parts-rail">
+          <div className="panel-head">
+            <span className="panel-head-title">Components</span>
+            <span className="panel-count mono">{filteredCatalog.length}</span>
+          </div>
           <div className="rail-search-wrap">
+            <Search size={12} className="rail-search-icon" />
             <input
               className="rail-search"
-              placeholder="Search parts..."
+              placeholder="Filter parts..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -1046,6 +1066,18 @@ export const App: React.FC = () => {
 
         {inspectorOpen && (
           <aside className="inspector">
+            <div className="panel-head">
+              <span className="panel-head-title">Inspector</span>
+              <button
+                type="button"
+                className="sim-close"
+                onClick={() => setInspectorOpen(false)}
+                title="Close inspector"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div className="insp-scroll">
             <div className="insp-section">
               <h4 className="insp-title">Selected</h4>
               {selectedComp ? (
@@ -1255,97 +1287,131 @@ export const App: React.FC = () => {
                   <span className="swatch" style={{ background: "var(--copper-top)" }} />
                   Top Copper
                 </span>
-                <input
-                  type="checkbox"
-                  checked={layers.topCopper}
-                  onChange={(e) => setLayers((l) => ({ ...l, topCopper: e.target.checked }))}
-                />
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    checked={layers.topCopper}
+                    onChange={(e) => setLayers((l) => ({ ...l, topCopper: e.target.checked }))}
+                  />
+                  <span className="switch-track" />
+                </span>
               </label>
               <label className="toggle-line">
                 <span>
                   <span className="swatch" style={{ background: "var(--copper-bottom)" }} />
                   Bottom Copper
                 </span>
-                <input
-                  type="checkbox"
-                  checked={layers.bottomCopper}
-                  onChange={(e) => setLayers((l) => ({ ...l, bottomCopper: e.target.checked }))}
-                />
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    checked={layers.bottomCopper}
+                    onChange={(e) => setLayers((l) => ({ ...l, bottomCopper: e.target.checked }))}
+                  />
+                  <span className="switch-track" />
+                </span>
               </label>
               <label className="toggle-line">
                 <span>
                   <span className="swatch" style={{ background: "#374151" }} />
                   Silkscreen
                 </span>
-                <input
-                  type="checkbox"
-                  checked={layers.silkscreen}
-                  onChange={(e) => setLayers((l) => ({ ...l, silkscreen: e.target.checked }))}
-                />
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    checked={layers.silkscreen}
+                    onChange={(e) => setLayers((l) => ({ ...l, silkscreen: e.target.checked }))}
+                  />
+                  <span className="switch-track" />
+                </span>
               </label>
               <label className="toggle-line">
                 <span>
                   <span className="swatch" style={{ background: "#165a3d" }} />
-                  3D Components
+                  3D Models
                 </span>
-                <input
-                  type="checkbox"
-                  checked={layers.components}
-                  onChange={(e) => setLayers((l) => ({ ...l, components: e.target.checked }))}
-                />
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    checked={layers.components}
+                    onChange={(e) => setLayers((l) => ({ ...l, components: e.target.checked }))}
+                  />
+                  <span className="switch-track" />
+                </span>
               </label>
             </div>
 
             <div className="insp-section">
               <h4 className="insp-title">Board</h4>
+              <div className="stat-grid mono">
+                <div className="stat-box">
+                  <span className="stat-val">{board.components.length}</span>
+                  <span className="stat-lbl">Parts</span>
+                </div>
+                <div className="stat-box">
+                  <span className="stat-val">{board.traces.length}</span>
+                  <span className="stat-lbl">Traces</span>
+                </div>
+                <div className="stat-box">
+                  <span className="stat-val">{board.vias.length}</span>
+                  <span className="stat-lbl">Vias</span>
+                </div>
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                 <div className="field">
-                  <label>W (mm)</label>
-                  <input
-                    type="number"
-                    min={30}
-                    max={200}
-                    value={board.board.widthMm}
-                    onChange={(e) =>
-                      handleBoardChange(
-                        {
-                          ...board,
-                          board: {
-                            ...board.board,
-                            widthMm: Math.max(30, Number(e.target.value) || 82),
+                  <label>Width</label>
+                  <div className="input-unit-wrap">
+                    <input
+                      type="number"
+                      className="mono"
+                      min={30}
+                      max={200}
+                      value={board.board.widthMm}
+                      onChange={(e) =>
+                        handleBoardChange(
+                          {
+                            ...board,
+                            board: {
+                              ...board.board,
+                              widthMm: Math.max(30, Number(e.target.value) || 82),
+                            },
                           },
-                        },
-                        true
-                      )
-                    }
-                  />
+                          true
+                        )
+                      }
+                    />
+                    <span className="input-unit mono">mm</span>
+                  </div>
                 </div>
                 <div className="field">
-                  <label>H (mm)</label>
-                  <input
-                    type="number"
-                    min={30}
-                    max={200}
-                    value={board.board.heightMm}
-                    onChange={(e) =>
-                      handleBoardChange(
-                        {
-                          ...board,
-                          board: {
-                            ...board.board,
-                            heightMm: Math.max(30, Number(e.target.value) || 56),
+                  <label>Height</label>
+                  <div className="input-unit-wrap">
+                    <input
+                      type="number"
+                      className="mono"
+                      min={30}
+                      max={200}
+                      value={board.board.heightMm}
+                      onChange={(e) =>
+                        handleBoardChange(
+                          {
+                            ...board,
+                            board: {
+                              ...board.board,
+                              heightMm: Math.max(30, Number(e.target.value) || 56),
+                            },
                           },
-                        },
-                        true
-                      )
-                    }
-                  />
+                          true
+                        )
+                      }
+                    />
+                    <span className="input-unit mono">mm</span>
+                  </div>
                 </div>
               </div>
               <button
                 type="button"
                 className="btn-secondary"
-                style={{ width: "100%", marginTop: 8 }}
+                style={{ width: "100%", marginTop: 10 }}
                 onClick={() => {
                   const demo = buildDemoStudioBoard(catalog);
                   handleBoardChange(demo, true);
@@ -1354,25 +1420,66 @@ export const App: React.FC = () => {
                   setSimResult(null);
                   setTranResult(null);
                   setProbes([]);
-                  showToast("Reset to Dual-LED Demo Board");
+                  showToast("Loaded Dual-LED Demo Circuit");
                 }}
               >
-                Reset to Demo Board
+                Load Demo Circuit
               </button>
+            </div>
+
+            <div className="insp-section" style={{ borderBottom: "none" }}>
+              <h4 className="insp-title">Lab Shortcuts</h4>
+              <div className="shortcut-list">
+                <div className="shortcut-row">
+                  <span>Rotate selected</span>
+                  <kbd className="kbd">R</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Delete selected</span>
+                  <kbd className="kbd">Del</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Undo / Redo</span>
+                  <kbd className="kbd">Ctrl+Z/Y</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Save to database</span>
+                  <kbd className="kbd">Ctrl+S</kbd>
+                </div>
+                <div className="shortcut-row">
+                  <span>Free drag (no snap)</span>
+                  <kbd className="kbd">Shift</kbd>
+                </div>
+              </div>
+            </div>
             </div>
           </aside>
         )}
       </div>
 
       <footer className="statusbar mono">
-        <span className="status-ok">
-          <span className="status-dot" />
-          MySQL · X {cursorMm.x.toFixed(1)} · Y {cursorMm.y.toFixed(1)} mm · Snap:{" "}
-          {snapMm === 0 ? "Smooth" : `${snapMm} mm`}
+        <span className="status-group">
+          <span className="status-ok">
+            <span className="status-dot" />
+            DB ONLINE
+          </span>
+          <span className="status-sep" />
+          <span>
+            X {cursorMm.x.toFixed(1)} · Y {cursorMm.y.toFixed(1)} mm
+          </span>
+          <span className="status-sep" />
+          <span>SNAP: {snapMm === 0 ? "SMOOTH" : `${snapMm} MM`}</span>
         </span>
-        <span>
-          {board.board.widthMm}x{board.board.heightMm} mm · {board.components.length} parts ·{" "}
-          {board.traces.length} traces · ngspice WASM ready
+        <span className="status-group">
+          <span>
+            {board.board.widthMm}x{board.board.heightMm} MM
+          </span>
+          <span className="status-sep" />
+          <span>
+            {board.components.length} PARTS · {board.traces.length} TRACES
+          </span>
+          <span className="status-sep" />
+          <span>NGSPICE WASM</span>
         </span>
       </footer>
 
