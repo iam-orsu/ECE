@@ -7,6 +7,7 @@ import {
   Cpu,
   Crosshair,
   Download,
+  Eraser,
   FileJson,
   Image as ImageIcon,
   MousePointer2,
@@ -708,6 +709,38 @@ export const App: React.FC = () => {
             title="Load simulatable dual-LED demo board"
           >
             Demo
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            onClick={() => {
+              const hasContent =
+                board.components.length > 0 || board.traces.length > 0 || board.vias.length > 0;
+              if (
+                hasContent &&
+                !window.confirm("Clear all parts, traces, and vias for a fresh empty board?")
+              ) {
+                return;
+              }
+              handleStopSim();
+              const fresh: BoardJson = {
+                ...board,
+                components: [],
+                traces: [],
+                vias: [],
+              };
+              handleBoardChange(fresh, true);
+              setDrcReport(null);
+              setSelected(null);
+              setArmedPart(null);
+              setTool("select");
+              setActiveLayer("top");
+              studioRef.current?.setCameraPreset("iso");
+              showToast("Cleared! Fresh empty board ready (Ctrl+Z to undo).");
+            }}
+            title="Erase everything and start with a fresh empty board"
+          >
+            <Eraser size={12} /> Clear
           </button>
 
           <div className="divider" />
