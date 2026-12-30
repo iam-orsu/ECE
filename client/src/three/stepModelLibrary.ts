@@ -333,6 +333,73 @@ function buildGroupFromOcct(slug: string, result: OcctResult, spec: StepModelSpe
   inner.position.y -= box.min.y;
   inner.position.y += spec.seatY ?? 0;
 
+  // Seat a brushed-silver CR2032 coin cell inside the empty Keystone 1058 holder
+  if (slug === "power_dc") {
+    root.updateMatrixWorld(true);
+    const holderBox = new THREE.Box3().setFromObject(root);
+    const coinRadius = 9.5;
+    const coinHeight = 2.6;
+    const coinY = holderBox.min.y + 0.95 + coinHeight / 2;
+
+    const texCanvas = document.createElement("canvas");
+    texCanvas.width = 256;
+    texCanvas.height = 256;
+    const ctx = texCanvas.getContext("2d")!;
+    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+    grad.addColorStop(0, "#f1f5f9");
+    grad.addColorStop(0.55, "#cbd5e1");
+    grad.addColorStop(0.92, "#94a3b8");
+    grad.addColorStop(1, "#64748b");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle concentric brushed-metal grooves
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1;
+    for (let r = 24; r < 120; r += 8) {
+      ctx.beginPath();
+      ctx.arc(128, 128, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Laser-etched markings
+    ctx.fillStyle = "#334155";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 48px Inter, Arial, sans-serif";
+    ctx.fillText("+", 128, 72);
+    ctx.font = "700 28px 'JetBrains Mono', monospace";
+    ctx.fillText("CR2032", 128, 132);
+    ctx.font = "600 18px Inter, Arial, sans-serif";
+    ctx.fillStyle = "#475569";
+    ctx.fillText("INSTACKS LAB", 128, 174);
+
+    const topTex = new THREE.CanvasTexture(texCanvas);
+    topTex.colorSpace = THREE.SRGBColorSpace;
+    topTex.anisotropy = 4;
+
+    const sideMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      metalness: 0.9,
+      roughness: 0.24,
+    });
+    const topMat = new THREE.MeshStandardMaterial({
+      map: topTex,
+      metalness: 0.85,
+      roughness: 0.28,
+    });
+    topMat.userData = { isCachedHaloMap: true };
+
+    const coin = new THREE.Mesh(
+      new THREE.CylinderGeometry(coinRadius, coinRadius, coinHeight, 40),
+      [sideMat, topMat, sideMat]
+    );
+    coin.position.set(0, coinY, 0);
+    coin.castShadow = true;
+    coin.receiveShadow = true;
+    root.add(coin);
+  }
+
   return root;
 }
 
