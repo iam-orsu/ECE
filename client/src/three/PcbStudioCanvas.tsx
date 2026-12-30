@@ -11,7 +11,15 @@ import type {
 import { getWorldPadPosition, makeId, nextRefDesignator, snapToGrid } from "../editor/boardMath";
 import { cloneComponentModel, loadComponentTemplate } from "./stepModelLibrary";
 
-export type StudioTool = "select" | "trace" | "via" | "delete";
+export type StudioTool = "select" | "trace" | "via" | "probe" | "delete";
+
+export interface ProbePin {
+  id: string;
+  node: string;
+  volts: number;
+  x: number; // board mm
+  y: number; // board mm
+}
 
 export interface StudioLayerState {
   topCopper: boolean;
@@ -33,6 +41,13 @@ interface PcbStudioCanvasProps {
   selectedId: { kind: "component" | "trace" | "via"; id: string } | null;
   layers: StudioLayerState;
   simLedStates?: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
+  probes?: ProbePin[];
+  onProbeClick?: (target: {
+    kind: "trace" | "pad" | "via";
+    id: string;
+    x: number;
+    y: number;
+  }) => void;
   onSelect: (sel: { kind: "component" | "trace" | "via"; id: string } | null) => void;
   onBoardChange: (next: BoardJson, recordHistory: boolean) => void;
   onPartPlaced: () => void;
@@ -171,6 +186,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       selectedId,
       layers,
       simLedStates,
+      probes = [],
+      onProbeClick,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -200,6 +217,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       active: boolean;
     }>({ pos: new THREE.Vector3(), target: new THREE.Vector3(), active: false });
 
+    const probeLayerRef = useRef<HTMLDivElement | null>(null);
+    const probeDomMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const probesRef = useRef<ProbePin[]>(probes);
+    probesRef.current = probes;
+
     // Latest props stored in refs so pointer handlers stay silky smooth without re-binding listeners
     const stateRef = useRef({
       board,
@@ -209,6 +231,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      onProbeClick,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -222,6 +245,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      onProbeClick,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -413,9 +437,13 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         return raycaster.ray.intersectPlane(boardPlane, hit);
       };
 
-      const findNearestPad = (bx: number, by: number, maxMm = 2.0): TracePoint | null => {
+      const findNearestPadInfo = (
+        bx: number,
+        by: number,
+        maxMm = 2.0
+      ): { compId: string; padId: string; pt: TracePoint } | null => {
         const b = stateRef.current.board;
-        let best: TracePoint | null = null;
+        let best: { compId: string; padId: string; pt: TracePoint } | null = null;
         let bestD = maxMm;
         for (const comp of b.components) {
           for (const pad of comp.footprint.pads) {
@@ -423,11 +451,19 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             const d = Math.hypot(bx - wp.x, by - wp.y);
             if (d < bestD) {
               bestD = d;
-              best = { x: Number(wp.x.toFixed(2)), y: Number(wp.y.toFixed(2)) };
+              best = {
+                compId: comp.id,
+                padId: pad.id,
+                pt: { x: Number(wp.x.toFixed(2)), y: Number(wp.y.toFixed(2)) },
+              };
             }
           }
         }
         return best;
+      };
+
+      const findNearestPad = (bx: number, by: number, maxMm = 2.0): TracePoint | null => {
+        return findNearestPadInfo(bx, by, maxMm)?.pt ?? null;
       };
 
       const pickComponentId = (clientX: number, clientY: number): string | null => {
@@ -572,6 +608,31 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
               draftTraceRef.current = nextPts;
               updateDraftLine(pt);
             }
+          }
+          return;
+        }
+
+        if (s.tool === "probe") {
+          const padInfo = findNearestPadInfo(bp.x, bp.y, 2.5);
+          if (padInfo) {
+            s.onProbeClick?.({
+              kind: "pad",
+              id: `${padInfo.compId}:${padInfo.padId}`,
+              x: padInfo.pt.x,
+              y: padInfo.pt.y,
+            });
+            return;
+          }
+          const nearVia = s.board.vias.find(
+            (v) => Math.hypot(bp.x - v.x, bp.y - v.y) <= v.outerDiameterMm + 1.2
+          );
+          if (nearVia) {
+            s.onProbeClick?.({ kind: "via", id: nearVia.id, x: nearVia.x, y: nearVia.y });
+            return;
+          }
+          const trId = pickTraceId(e.clientX, e.clientY);
+          if (trId) {
+            s.onProbeClick?.({ kind: "trace", id: trId, x: bp.x, y: bp.y });
           }
           return;
         }
@@ -784,6 +845,29 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
         controls.update();
         renderer.render(scene, camera);
+
+        // Project pinned voltage probe badges directly in DOM for 60fps zero-re-render sync
+        const activeProbes = probesRef.current;
+        if (probeLayerRef.current && activeProbes.length > 0) {
+          const { widthMm, heightMm } = stateRef.current.board.board;
+          const cw = renderer.domElement.clientWidth;
+          const ch = renderer.domElement.clientHeight;
+          const tmp = new THREE.Vector3();
+          for (const pr of activeProbes) {
+            const el = probeDomMapRef.current.get(pr.id);
+            if (!el) continue;
+            const w = boardToWorld(pr.x, pr.y, widthMm, heightMm);
+            tmp.set(w.x, 1.4, w.z).project(camera);
+            if (tmp.z > 1) {
+              el.style.display = "none";
+            } else {
+              const sx = (tmp.x * 0.5 + 0.5) * cw;
+              const sy = (-tmp.y * 0.5 + 0.5) * ch;
+              el.style.display = "flex";
+              el.style.transform = `translate(-50%, -100%) translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+            }
+          }
+        }
       };
       animate();
 
@@ -1091,19 +1175,36 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
     }, [tool]);
 
     return (
-      <div
-        ref={hostRef}
-        style={{
-          width: "100%",
-          height: "100%",
-          cursor:
-            armedPart || tool === "trace" || tool === "via"
-              ? "crosshair"
-              : tool === "delete"
-                ? "not-allowed"
-                : "default",
-        }}
-      />
+      <div style={{ position: "relative", width: "100%", height: "100%" }}>
+        <div
+          ref={hostRef}
+          style={{
+            width: "100%",
+            height: "100%",
+            cursor:
+              armedPart || tool === "trace" || tool === "via" || tool === "probe"
+                ? "crosshair"
+                : tool === "delete"
+                  ? "not-allowed"
+                  : "default",
+          }}
+        />
+        <div ref={probeLayerRef} className="probe-overlay-layer">
+          {probes.map((pr) => (
+            <div
+              key={pr.id}
+              ref={(el) => {
+                if (el) probeDomMapRef.current.set(pr.id, el);
+                else probeDomMapRef.current.delete(pr.id);
+              }}
+              className="probe-badge mono"
+            >
+              <span className="probe-node">N{pr.node}</span>
+              <span className="probe-volts">{pr.volts.toFixed(2)} V</span>
+            </div>
+          ))}
+        </div>
+      </div>
     );
   }
 );

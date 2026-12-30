@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   CircleDot,
   Cpu,
+  Crosshair,
   MousePointer2,
   PanelRight,
   Play,
@@ -25,11 +27,18 @@ import type {
   TracePoint,
 } from "../../shared/board";
 import { api } from "./api";
+import { WaveformChart } from "./components/WaveformChart";
 import { buildDemoStudioBoard } from "./editor/starterBoards";
-import { runBoardSimulation, type SimulationSummary } from "./sim/spiceRunner";
+import {
+  runBoardSimulation,
+  runTransientSimulation,
+  type SimulationSummary,
+  type TransientResult,
+} from "./sim/spiceRunner";
 import {
   PcbStudioCanvas,
   type PcbStudioHandle,
+  type ProbePin,
   type StudioLayerState,
   type StudioTool,
 } from "./three/PcbStudioCanvas";
@@ -72,6 +81,11 @@ export const App: React.FC = () => {
   // Real ngspice WASM simulation state
   const [simBusy, setSimBusy] = useState(false);
   const [simResult, setSimResult] = useState<SimulationSummary | null>(null);
+  const [simTab, setSimTab] = useState<"dc" | "wave">("dc");
+  const [tranStopMs, setTranStopMs] = useState<number>(20);
+  const [tranResult, setTranResult] = useState<TransientResult | null>(null);
+  const [tranBusy, setTranBusy] = useState(false);
+  const [probes, setProbes] = useState<ProbePin[]>([]);
   const [showNetlist, setShowNetlist] = useState(false);
 
   const showToast = useCallback((msg: string) => {
@@ -88,6 +102,8 @@ export const App: React.FC = () => {
     setSelected(null);
     setArmedPart(null);
     setSimResult(null);
+    setTranResult(null);
+    setProbes([]);
   }, []);
 
   useEffect(() => {
@@ -178,6 +194,13 @@ export const App: React.FC = () => {
     try {
       const res = await runBoardSimulation(b);
       setSimResult(res);
+      // Refresh voltage on any existing probe pins
+      setProbes((prev) =>
+        prev.map((p) => ({
+          ...p,
+          volts: res.nodeMap[p.node] ?? 0,
+        }))
+      );
       if (!res.ok) {
         showToast("Check simulation warnings");
       } else {
@@ -188,12 +211,61 @@ export const App: React.FC = () => {
             : "Simulation complete"
         );
       }
+      return res;
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Simulation failed");
+      return null;
     } finally {
       setSimBusy(false);
     }
   }, [board, showToast]);
+
+  const handleRunWaveforms = useCallback(
+    async (stopMs = tranStopMs) => {
+      if (!board) return;
+      setTranBusy(true);
+      try {
+        const preferred = probes.map((p) => p.node);
+        const tr = await runTransientSimulation(board, stopMs, preferred);
+        setTranResult(tr);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Waveform simulation failed");
+      } finally {
+        setTranBusy(false);
+      }
+    },
+    [board, tranStopMs, probes, showToast]
+  );
+
+  const handleProbeClick = useCallback(
+    async (target: { kind: "trace" | "pad" | "via"; id: string; x: number; y: number }) => {
+      const currentSim = simResult ?? (await handleRunSim());
+      if (!currentSim) return;
+      const node =
+        target.kind === "pad"
+          ? currentSim.padToNode[target.id]
+          : target.kind === "via"
+            ? currentSim.viaToNode[target.id]
+            : currentSim.traceToNode[target.id];
+      if (!node) return;
+      const volts = currentSim.nodeMap[node] ?? 0;
+      setProbes((prev) => {
+        const filtered = prev.filter((p) => p.node !== node);
+        return [
+          ...filtered.slice(-5),
+          {
+            id: `pr_${node}_${Date.now()}`,
+            node,
+            volts,
+            x: target.x,
+            y: target.y,
+          },
+        ];
+      });
+      showToast(`Probe N${node}: ${volts.toFixed(2)} V`);
+    },
+    [simResult, handleRunSim, showToast]
+  );
 
   const undo = useCallback(() => {
     if (historyIdx <= 0) return;
@@ -403,6 +475,20 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            className={`tool-btn ${tool === "probe" ? "active" : ""}`}
+            onClick={() => {
+              setTool("probe");
+              setArmedPart(null);
+              if (!simResult) {
+                void handleRunSim();
+              }
+            }}
+            title="Click any trace, pad, or via to measure voltage"
+          >
+            <Crosshair size={13} /> Probe
+          </button>
+          <button
+            type="button"
             className={`tool-btn ${tool === "delete" ? "active" : ""}`}
             onClick={() => {
               setTool("delete");
@@ -448,8 +534,12 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="tool-btn"
-              onClick={() => setSimResult(null)}
-              title="Stop simulation"
+              onClick={() => {
+                setSimResult(null);
+                setTranResult(null);
+                setProbes([]);
+              }}
+              title="Stop simulation and clear probes"
             >
               <Square size={11} fill="currentColor" />
             </button>
@@ -558,6 +648,8 @@ export const App: React.FC = () => {
             selectedId={selected}
             layers={layers}
             simLedStates={simResult?.ledStateMap}
+            probes={probes}
+            onProbeClick={(t) => void handleProbeClick(t)}
             onSelect={setSelected}
             onBoardChange={handleBoardChange}
             onPartPlaced={() => setArmedPart(null)}
@@ -572,7 +664,9 @@ export const App: React.FC = () => {
                   ? `Click pads to route ${activeLayer} trace (double-click to finish)`
                   : tool === "via"
                     ? "Click board to place via hole"
-                    : tool === "delete"
+                    : tool === "probe"
+                      ? "Probe mode: click any trace, pad, or via to measure voltage"
+                      : tool === "delete"
                       ? "Click a component or trace to delete"
                       : "Drag parts smoothly · Drag empty space to orbit · Press Run to simulate"}
             </div>
@@ -610,92 +704,160 @@ export const App: React.FC = () => {
                   <span className={`dot-sm ${simResult.ok ? "ok" : "warn"}`} />
                   ngspice Simulation
                 </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {probes.length > 0 && (
+                    <button
+                      type="button"
+                      className="sim-link-btn"
+                      onClick={() => setProbes([])}
+                      style={{ fontSize: 10.5 }}
+                    >
+                      Clear probes
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="sim-close"
+                    onClick={() => {
+                      setSimResult(null);
+                      setTranResult(null);
+                      setProbes([]);
+                    }}
+                    title="Close results"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="sim-tabs">
                 <button
                   type="button"
-                  className="sim-close"
-                  onClick={() => setSimResult(null)}
-                  title="Close results"
+                  className={`sim-tab ${simTab === "dc" ? "active" : ""}`}
+                  onClick={() => setSimTab("dc")}
                 >
-                  <X size={13} />
+                  DC Values
+                </button>
+                <button
+                  type="button"
+                  className={`sim-tab ${simTab === "wave" ? "active" : ""}`}
+                  onClick={() => {
+                    setSimTab("wave");
+                    void handleRunWaveforms(tranStopMs);
+                  }}
+                >
+                  <Activity size={11} /> Waveform
                 </button>
               </div>
 
-              {simResult.leds.length > 0 && (
-                <div className="sim-block">
-                  <div className="sim-label">LEDs</div>
-                  {simResult.leds.map((led) => (
-                    <div key={led.compId} className="sim-row">
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                        <span
-                          className="led-ind"
-                          style={{
-                            background: led.isOn ? led.color : "#cbd5e1",
-                            boxShadow: led.isOn ? `0 0 8px ${led.color}` : "none",
-                          }}
-                        />
-                        <strong>{led.ref}</strong>
-                      </span>
-                      <span className="mono">
-                        {led.isOn ? "ON" : "OFF"} · {led.currentMa.toFixed(1)} mA ·{" "}
-                        {led.voltageDropV.toFixed(2)} V
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {simResult.sources.length > 0 && (
-                <div className="sim-block">
-                  <div className="sim-label">Power Source</div>
-                  {simResult.sources.map((src) => (
-                    <div key={src.compId} className="sim-row">
-                      <strong>{src.ref}</strong>
-                      <span className="mono">
-                        {src.voltageV.toFixed(1)} V · {src.currentMa.toFixed(1)} mA total
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {simResult.diagnostics.length > 0 && (
-                <div className="sim-block">
-                  <div className="sim-label">Checks</div>
-                  {simResult.diagnostics.map((d, i) => (
-                    <div key={i} className={`sim-diag ${d.level}`}>
-                      <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
-                      <span>{d.message}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {simResult.nodeVoltages.length > 0 && (
-                <div className="sim-block">
-                  <div className="sim-label">Node Voltages</div>
-                  <div className="sim-nodes">
-                    {simResult.nodeVoltages.map((nv) => (
-                      <div key={nv.node} className="sim-row mono">
-                        <span style={{ color: "var(--text-muted)" }}>
-                          N{nv.node} ({nv.label})
-                        </span>
-                        <strong>{nv.volts.toFixed(2)} V</strong>
-                      </div>
-                    ))}
+              {simTab === "wave" ? (
+                <div className="sim-block" style={{ borderBottom: "none" }}>
+                  <div className="sim-wave-bar">
+                    <span className="sim-label" style={{ marginBottom: 0 }}>
+                      Transient (.tran)
+                    </span>
+                    <select
+                      className="wave-select"
+                      value={tranStopMs}
+                      onChange={(e) => {
+                        const ms = Number(e.target.value);
+                        setTranStopMs(ms);
+                        void handleRunWaveforms(ms);
+                      }}
+                    >
+                      <option value={10}>10 ms</option>
+                      <option value={20}>20 ms</option>
+                      <option value={50}>50 ms</option>
+                    </select>
                   </div>
+                  {tranBusy ? (
+                    <div className="empty-insp" style={{ padding: "16px 0", textAlign: "center" }}>
+                      Solving transient curve...
+                    </div>
+                  ) : tranResult ? (
+                    <WaveformChart data={tranResult} />
+                  ) : null}
                 </div>
-              )}
+              ) : (
+                <>
+                  {simResult.leds.length > 0 && (
+                    <div className="sim-block">
+                      <div className="sim-label">LEDs</div>
+                      {simResult.leds.map((led) => (
+                        <div key={led.compId} className="sim-row">
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            <span
+                              className="led-ind"
+                              style={{
+                                background: led.isOn ? led.color : "#cbd5e1",
+                                boxShadow: led.isOn ? `0 0 8px ${led.color}` : "none",
+                              }}
+                            />
+                            <strong>{led.ref}</strong>
+                          </span>
+                          <span className="mono">
+                            {led.isOn ? "ON" : "OFF"} · {led.currentMa.toFixed(1)} mA ·{" "}
+                            {led.voltageDropV.toFixed(2)} V
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-              <div className="sim-block" style={{ borderBottom: "none" }}>
-                <button
-                  type="button"
-                  className="sim-link-btn"
-                  onClick={() => setShowNetlist((s) => !s)}
-                >
-                  {showNetlist ? "Hide SPICE Netlist" : "View SPICE Netlist"}
-                </button>
-                {showNetlist && <pre className="sim-netlist mono">{simResult.netlist}</pre>}
-              </div>
+                  {simResult.sources.length > 0 && (
+                    <div className="sim-block">
+                      <div className="sim-label">Power Source</div>
+                      {simResult.sources.map((src) => (
+                        <div key={src.compId} className="sim-row">
+                          <strong>{src.ref}</strong>
+                          <span className="mono">
+                            {src.voltageV.toFixed(1)} V · {src.currentMa.toFixed(1)} mA total
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {simResult.diagnostics.length > 0 && (
+                    <div className="sim-block">
+                      <div className="sim-label">Checks</div>
+                      {simResult.diagnostics.map((d, i) => (
+                        <div key={i} className={`sim-diag ${d.level}`}>
+                          <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                          <span>{d.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {simResult.nodeVoltages.length > 0 && (
+                    <div className="sim-block">
+                      <div className="sim-label">Node Voltages</div>
+                      <div className="sim-nodes">
+                        {simResult.nodeVoltages.map((nv) => (
+                          <div key={nv.node} className="sim-row mono">
+                            <span style={{ color: "var(--text-muted)" }}>
+                              N{nv.node} ({nv.label})
+                            </span>
+                            <strong>{nv.volts.toFixed(2)} V</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="sim-block" style={{ borderBottom: "none" }}>
+                    <button
+                      type="button"
+                      className="sim-link-btn"
+                      onClick={() => setShowNetlist((s) => !s)}
+                    >
+                      {showNetlist ? "Hide SPICE Netlist" : "View SPICE Netlist"}
+                    </button>
+                    {showNetlist && <pre className="sim-netlist mono">{simResult.netlist}</pre>}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </main>

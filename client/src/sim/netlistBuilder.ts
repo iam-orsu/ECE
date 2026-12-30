@@ -11,6 +11,8 @@ export interface NetlistBuildResult {
   canSimulate: boolean;
   nodeCount: number;
   padToNode: Record<string, string>; // "compId:padId" -> node ("0", "1", ...)
+  traceToNode: Record<string, string>; // traceId -> node ("0", "1", ...)
+  viaToNode: Record<string, string>; // viaId -> node ("0", "1", ...)
   nodeLabels: Record<string, string>; // node -> friendly summary
   leds: Array<{ compId: string; ref: string; color: string; ammeterName: string; nAnode: string; nCathode: string }>;
   sources: Array<{ compId: string; ref: string; voltageV: number; spiceName: string }>;
@@ -116,7 +118,18 @@ function ledModelName(comp: BoardComponent): { model: string; colorHex: string }
   return { model: "LED_RED", colorHex: "#dc2626" };
 }
 
-export function buildSpiceNetlist(board: BoardJson): NetlistBuildResult {
+export interface NetlistBuildOptions {
+  /** When "tran", emits a transient .tran analysis with pulsed DC startup for real waveforms. */
+  analysis?: "op" | "tran";
+  tranStopMs?: number;
+}
+
+export function buildSpiceNetlist(
+  board: BoardJson,
+  options: NetlistBuildOptions = {}
+): NetlistBuildResult {
+  const analysis = options.analysis ?? "op";
+  const tranStopMs = Math.max(1, options.tranStopMs ?? 20);
   const dsu = new DisjointSet();
   const diagnostics: SimDiagnostic[] = [];
 
@@ -249,6 +262,14 @@ export function buildSpiceNetlist(board: BoardJson): NetlistBuildResult {
     list.push(`${p.comp.ref}.${p.label}`);
     nodeConnections.set(n, list);
   }
+  const traceToNode: Record<string, string> = {};
+  for (const tr of board.traces) {
+    traceToNode[tr.id] = getNode(`trace:${tr.id}`);
+  }
+  const viaToNode: Record<string, string> = {};
+  for (const via of board.vias) {
+    viaToNode[via.id] = getNode(`via:${via.id}`);
+  }
   for (const [n, conns] of nodeConnections.entries()) {
     if (n === "0") {
       nodeLabels[n] = `GND (${conns.slice(0, 3).join(", ")})`;
@@ -290,7 +311,13 @@ export function buildSpiceNetlist(board: BoardJson): NetlistBuildResult {
         });
       }
       const spiceName = `V_${safeRef}`;
-      lines.push(`${spiceName} ${nPos} ${nNeg} DC ${voltageV}`);
+      if (analysis === "tran") {
+        // Real step-up pulse at t = 1ms so students see authentic RC charging & turn-on waveforms!
+        const delayMs = Math.max(0.2, tranStopMs * 0.05);
+        lines.push(`${spiceName} ${nPos} ${nNeg} PULSE(0 ${voltageV} ${delayMs}m 0.05m 0.05m ${tranStopMs}m ${tranStopMs * 2}m)`);
+      } else {
+        lines.push(`${spiceName} ${nPos} ${nNeg} DC ${voltageV}`);
+      }
       sources.push({ compId: comp.id, ref: comp.ref, voltageV, spiceName });
       continue;
     }
@@ -437,7 +464,12 @@ export function buildSpiceNetlist(board: BoardJson): NetlistBuildResult {
   lines.push(".model D1N4148 D(IS=2.52e-9 N=1.752 RS=0.568)");
   lines.push(".model Q2N2222 NPN(IS=1e-14 BF=200 VAF=100)");
   lines.push("");
-  lines.push(".op");
+  if (analysis === "tran") {
+    const stepMs = Number((tranStopMs / 200).toFixed(4));
+    lines.push(`.tran ${stepMs}m ${tranStopMs}m`);
+  } else {
+    lines.push(".op");
+  }
   lines.push(".end");
 
   const hasFatal = diagnostics.some((d) => d.level === "error");
@@ -447,6 +479,8 @@ export function buildSpiceNetlist(board: BoardJson): NetlistBuildResult {
     canSimulate: hasPowerSource && !hasFatal,
     nodeCount: nextNode,
     padToNode,
+    traceToNode,
+    viaToNode,
     nodeLabels,
     leds,
     sources,

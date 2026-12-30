@@ -24,12 +24,35 @@ export interface SimulationSummary {
   engine: "ngspice-wasm";
   netlist: string;
   nodeVoltages: Array<{ node: string; label: string; volts: number }>;
+  nodeMap: Record<string, number>;
+  nodeLabels: Record<string, string>;
+  padToNode: Record<string, string>;
+  traceToNode: Record<string, string>;
+  viaToNode: Record<string, string>;
   leds: LedReading[];
   sources: SourceReading[];
   diagnostics: SimDiagnostic[];
   ledStateMap: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
   ranAt: string;
 }
+
+export interface WaveformSeries {
+  node: string;
+  label: string;
+  color: string;
+  volts: number[];
+}
+
+export interface TransientResult {
+  ok: boolean;
+  stopMs: number;
+  timesMs: number[];
+  series: WaveformSeries[];
+  netlist: string;
+  error?: string;
+}
+
+const WAVEFORM_COLORS = ["#1d4ed8", "#c2410c", "#15803d", "#7c3aed", "#0891b2", "#be123c"];
 
 interface EecircuitSimInstance {
   start(): Promise<void>;
@@ -77,6 +100,11 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
       engine: "ngspice-wasm",
       netlist: built.netlist,
       nodeVoltages: [],
+      nodeMap: {},
+      nodeLabels: built.nodeLabels,
+      padToNode: built.padToNode,
+      traceToNode: built.traceToNode,
+      viaToNode: built.viaToNode,
       leds: built.leds.map((l) => ({
         compId: l.compId,
         ref: l.ref,
@@ -115,14 +143,17 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
   };
 
   const nodeVoltages: SimulationSummary["nodeVoltages"] = [];
+  const nodeMap: Record<string, number> = { "0": 0 };
   for (let i = 0; i < built.nodeCount; i++) {
     const n = String(i);
     const label = built.nodeLabels[n];
+    const v = voltageOf(n);
+    nodeMap[n] = v;
     if (!label) continue;
     nodeVoltages.push({
       node: n,
       label,
-      volts: voltageOf(n),
+      volts: v,
     });
   }
 
@@ -178,10 +209,88 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
     engine: "ngspice-wasm",
     netlist: built.netlist,
     nodeVoltages,
+    nodeMap,
+    nodeLabels: built.nodeLabels,
+    padToNode: built.padToNode,
+    traceToNode: built.traceToNode,
+    viaToNode: built.viaToNode,
     leds,
     sources,
     diagnostics,
     ledStateMap,
     ranAt: new Date().toISOString(),
+  };
+}
+
+export async function runTransientSimulation(
+  board: BoardJson,
+  stopMs = 20,
+  preferredNodes: string[] = []
+): Promise<TransientResult> {
+  const built = buildSpiceNetlist(board, { analysis: "tran", tranStopMs: stopMs });
+  if (!built.canSimulate) {
+    return {
+      ok: false,
+      stopMs,
+      timesMs: [],
+      series: [],
+      netlist: built.netlist,
+      error: built.diagnostics.find((d) => d.level === "error")?.message || "Cannot simulate board.",
+    };
+  }
+
+  const sim = await getSimulationEngine();
+  sim.setNetList(built.netlist);
+  const res = await sim.runSim();
+  const engineErrors = sim.getError().filter((e) => e.trim().length > 0);
+
+  const timeVec = res.data.find((v) => v.name.toLowerCase() === "time");
+  if (!timeVec) {
+    return {
+      ok: false,
+      stopMs,
+      timesMs: [],
+      series: [],
+      netlist: built.netlist,
+      error: engineErrors[0] || "No transient time vector returned.",
+    };
+  }
+
+  const timesMs = timeVec.values.map((v) => readReal(v) * 1000);
+
+  // Choose probed nodes first, otherwise pick up to 3 most interesting active nodes (source + LED anodes)
+  const targetNodes: string[] = [];
+  for (const n of preferredNodes) {
+    if (n !== "0" && !targetNodes.includes(n)) targetNodes.push(n);
+  }
+  if (targetNodes.length === 0) {
+    const candidates = Object.keys(built.nodeLabels)
+      .filter((n) => n !== "0")
+      .slice(0, 4);
+    for (const c of candidates) {
+      if (!targetNodes.includes(c)) targetNodes.push(c);
+    }
+  }
+
+  const series: WaveformSeries[] = [];
+  for (let i = 0; i < targetNodes.length; i++) {
+    const node = targetNodes[i];
+    const vec = res.data.find((v) => v.name.toLowerCase() === `v(${node})`);
+    if (!vec) continue;
+    series.push({
+      node,
+      label: `N${node}`,
+      color: WAVEFORM_COLORS[i % WAVEFORM_COLORS.length],
+      volts: vec.values.map((val) => readReal(val)),
+    });
+  }
+
+  return {
+    ok: engineErrors.length === 0,
+    stopMs,
+    timesMs,
+    series,
+    netlist: built.netlist,
+    error: engineErrors[0],
   };
 }
