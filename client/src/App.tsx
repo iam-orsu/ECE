@@ -1071,25 +1071,66 @@ export const App: React.FC = () => {
                     <label>
                       {selectedComp.catalogSlug === "power_dc"
                         ? "Voltage (e.g. 9V, 5V)"
-                        : selectedComp.catalogSlug === "resistor"
-                          ? "Resistance (e.g. 330, 1k)"
+                        : selectedComp.catalogSlug === "resistor" ||
+                            selectedComp.catalogSlug === "potentiometer"
+                          ? "Resistance (e.g. 330, 10k)"
                           : "Value"}
                     </label>
                     <input
                       value={selectedComp.value}
-                      onChange={(e) =>
-                        handleBoardChange(
-                          {
-                            ...board,
-                            components: board.components.map((c) =>
-                              c.id === selectedComp.id ? { ...c, value: e.target.value } : c
-                            ),
-                          },
-                          false
-                        )
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const nextBoard = {
+                          ...board,
+                          components: board.components.map((c) =>
+                            c.id === selectedComp.id ? { ...c, value: val } : c
+                          ),
+                        };
+                        handleBoardChange(nextBoard, false);
+                        if (simResult) {
+                          void handleRunSim(nextBoard);
+                        }
+                      }}
                     />
                   </div>
+                  {selectedComp.catalogSlug === "potentiometer" && (
+                    <div className="field">
+                      <label>
+                        Wiper Position:{" "}
+                        <strong className="mono">
+                          {typeof selectedComp.props?.wiper === "number"
+                            ? selectedComp.props.wiper
+                            : 50}
+                          %
+                        </strong>
+                      </label>
+                      <input
+                        type="range"
+                        min={1}
+                        max={99}
+                        value={
+                          typeof selectedComp.props?.wiper === "number"
+                            ? selectedComp.props.wiper
+                            : 50
+                        }
+                        onChange={(e) => {
+                          const wiper = Number(e.target.value);
+                          const nextBoard = {
+                            ...board,
+                            components: board.components.map((c) =>
+                              c.id === selectedComp.id
+                                ? { ...c, props: { ...c.props, wiper } }
+                                : c
+                            ),
+                          };
+                          handleBoardChange(nextBoard, false);
+                          if (simResult) {
+                            void handleRunSim(nextBoard);
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
                   {selectedComp.catalogSlug === "led" && (
                     <div className="field">
                       <label>LED Color</label>
@@ -1097,17 +1138,18 @@ export const App: React.FC = () => {
                         value={String(selectedComp.props?.ledColor || "#dc2626")}
                         onChange={(e) => {
                           const ledColor = e.target.value;
-                          handleBoardChange(
-                            {
-                              ...board,
-                              components: board.components.map((c) =>
-                                c.id === selectedComp.id
-                                  ? { ...c, props: { ...c.props, ledColor } }
-                                  : c
-                              ),
-                            },
-                            true
-                          );
+                          const nextBoard = {
+                            ...board,
+                            components: board.components.map((c) =>
+                              c.id === selectedComp.id
+                                ? { ...c, props: { ...c.props, ledColor } }
+                                : c
+                            ),
+                          };
+                          handleBoardChange(nextBoard, true);
+                          if (simResult) {
+                            void handleRunSim(nextBoard);
+                          }
                         }}
                       >
                         <option value="#dc2626">Red</option>
@@ -1117,29 +1159,18 @@ export const App: React.FC = () => {
                       </select>
                     </div>
                   )}
-                  {(selectedComp.catalogSlug === "push_button" ||
-                    selectedComp.catalogSlug === "switch_toggle") && (
+                  {selectedComp.catalogSlug === "push_button" && (
                     <label className="toggle-line">
-                      <span>
-                        {selectedComp.catalogSlug === "push_button"
-                          ? "Button Pressed (Closed)"
-                          : "Switch Closed (ON)"}
-                      </span>
+                      <span>Button Pressed (Closed)</span>
                       <input
                         type="checkbox"
-                        checked={
-                          selectedComp.catalogSlug === "push_button"
-                            ? selectedComp.props?.pressed !== false
-                            : selectedComp.props?.closed !== false
-                        }
+                        checked={selectedComp.props?.pressed !== false}
                         onChange={(e) => {
-                          const key =
-                            selectedComp.catalogSlug === "push_button" ? "pressed" : "closed";
                           const nextBoard = {
                             ...board,
                             components: board.components.map((c) =>
                               c.id === selectedComp.id
-                                ? { ...c, props: { ...c.props, [key]: e.target.checked } }
+                                ? { ...c, props: { ...c.props, pressed: e.target.checked } }
                                 : c
                             ),
                           };
@@ -1150,6 +1181,44 @@ export const App: React.FC = () => {
                         }}
                       />
                     </label>
+                  )}
+                  {selectedComp.catalogSlug === "switch_toggle" && (
+                    <div className="field">
+                      <label>Switch Position (SPDT)</label>
+                      <select
+                        value={
+                          selectedComp.props?.position === "B" ||
+                          selectedComp.props?.closed === false
+                            ? "B"
+                            : "A"
+                        }
+                        onChange={(e) => {
+                          const position = e.target.value;
+                          const nextBoard = {
+                            ...board,
+                            components: board.components.map((c) =>
+                              c.id === selectedComp.id
+                                ? {
+                                    ...c,
+                                    props: {
+                                      ...c.props,
+                                      position,
+                                      closed: position === "A",
+                                    },
+                                  }
+                                : c
+                            ),
+                          };
+                          handleBoardChange(nextBoard, true);
+                          if (simResult) {
+                            void handleRunSim(nextBoard);
+                          }
+                        }}
+                      >
+                        <option value="A">Position A (pin 1 - Common)</option>
+                        <option value="B">Position B (Common - pin 3)</option>
+                      </select>
+                    </div>
                   )}
                   <div className="row-btns">
                     <button

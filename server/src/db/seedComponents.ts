@@ -235,14 +235,14 @@ export const STARTER_COMPONENTS: SeedComponent[] = [
     refPrefix: "D",
     description: "Standard silicon diode with anode (A) and cathode (K).",
     footprint: {
-      widthMm: 11.4,
-      heightMm: 4.2,
+      widthMm: 9.6,
+      heightMm: 3.8,
       bodyShape: "rect",
       bodyColor: "#27272a",
       silkscreenLabel: "D",
       pads: [
-        { id: "1", label: "A", x: -5.08, y: 0, width: 1.8, height: 1.8, drill: 0.9, shape: "circle", pinType: "anode" },
-        { id: "2", label: "K", x: 5.08, y: 0, width: 1.8, height: 1.8, drill: 0.9, shape: "rect", pinType: "cathode" },
+        { id: "1", label: "A", x: -3.81, y: 0, width: 1.7, height: 1.7, drill: 0.85, shape: "circle", pinType: "anode" },
+        { id: "2", label: "K", x: 3.81, y: 0, width: 1.7, height: 1.7, drill: 0.85, shape: "rect", pinType: "cathode" },
       ],
     },
     spiceModelTemplate: "D{ref} {n1} {n2} DMODEL",

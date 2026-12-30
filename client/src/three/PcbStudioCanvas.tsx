@@ -1127,10 +1127,12 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         const existing = compMeshMapRef.current.get(comp.id);
         const ledColor = typeof comp.props?.ledColor === "string" ? comp.props.ledColor : "";
         const simBrightness = simLedStates?.[comp.id]?.brightness ?? 0;
+        const pressedOffset =
+          comp.catalogSlug === "push_button" && comp.props?.pressed === true ? -0.45 : 0;
         const visualKey = `${comp.catalogSlug}|${ledColor}|${simBrightness.toFixed(2)}`;
 
         if (existing && existing.userData.visualKey === visualKey) {
-          existing.position.set(wPos.x, 0, wPos.z);
+          existing.position.set(wPos.x, pressedOffset, wPos.z);
           existing.rotation.y = (-comp.rotation * Math.PI) / 180;
           continue;
         }
@@ -1160,7 +1162,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             stateRef.current.board.board.widthMm,
             stateRef.current.board.board.heightMm
           );
-          clone.position.set(pos.x, 0, pos.z);
+          const initPressOffset =
+            stillThere.catalogSlug === "push_button" && stillThere.props?.pressed === true
+              ? -0.45
+              : 0;
+          clone.position.set(pos.x, initPressOffset, pos.z);
           clone.rotation.y = (-stillThere.rotation * Math.PI) / 180;
 
           partsGroup.add(clone);

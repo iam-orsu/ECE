@@ -370,9 +370,12 @@ export function buildSpiceNetlist(
       const nW = nodeOf(comp, "2");
       const n3 = nodeOf(comp, "3");
       const total = Number.parseFloat(parseSpiceValue(comp.value, "10000")) || 10000;
-      const half = Math.max(10, Math.round(total / 2));
-      lines.push(`R_${safeRef}A ${n1} ${nW} ${half}`);
-      lines.push(`R_${safeRef}B ${nW} ${n3} ${half}`);
+      const wiperRaw = typeof comp.props?.wiper === "number" ? comp.props.wiper : 50;
+      const wiperPct = Math.max(1, Math.min(99, wiperRaw)) / 100;
+      const rTop = Math.max(1, Number((total * wiperPct).toFixed(2)));
+      const rBot = Math.max(1, Number((total * (1 - wiperPct)).toFixed(2)));
+      lines.push(`R_${safeRef}A ${n1} ${nW} ${rTop}`);
+      lines.push(`R_${safeRef}B ${nW} ${n3} ${rBot}`);
       continue;
     }
 
@@ -451,8 +454,11 @@ export function buildSpiceNetlist(
     if (slug === "switch_toggle") {
       const nA = nodeOf(comp, "1");
       const nC = nodeOf(comp, "2");
-      const closed = comp.props?.closed !== false;
-      lines.push(`R_SW_${safeRef} ${nA} ${nC} ${closed ? "0.05" : "100Meg"}`);
+      const nB = nodeOf(comp, "3");
+      const posB = comp.props?.position === "B" || comp.props?.closed === false;
+      // Real SPDT slide switch: connects Common (pin 2) to A (pin 1) OR B (pin 3)
+      lines.push(`R_SW_${safeRef}_A ${nA} ${nC} ${posB ? "100Meg" : "0.05"}`);
+      lines.push(`R_SW_${safeRef}_B ${nC} ${nB} ${posB ? "0.05" : "100Meg"}`);
       continue;
     }
 
