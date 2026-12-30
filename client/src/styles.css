@@ -1211,3 +1211,64 @@ button {
   background: var(--border);
   margin: 3px 4px;
 }
+
+/* DRC floating panel */
+.drc-panel {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  width: 288px;
+  max-height: 52%;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+  z-index: 12;
+  font-size: 12px;
+}
+
+.drc-list {
+  max-height: 185px;
+  overflow-y: auto;
+}
+
+.drc-pass {
+  background: #f0fdf4;
+  color: var(--success);
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-xs);
+  padding: 7px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.dot-sm.err {
+  background: #dc2626;
+}
+
+/* PCB solder mask color swatches */
+.mask-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.mask-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  padding: 0;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.mask-dot:hover {
+  transform: scale(1.1);
+}
+
+.mask-dot.active {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--primary);
+}

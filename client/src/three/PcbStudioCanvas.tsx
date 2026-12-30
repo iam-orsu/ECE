@@ -9,6 +9,7 @@ import type {
   TracePoint,
 } from "../../../shared/board";
 import { getWorldPadPosition, makeId, nextRefDesignator, snapToGrid } from "../editor/boardMath";
+import type { DrcIssue } from "../pcb/drcChecker";
 import { cloneComponentModel, loadComponentTemplate } from "./stepModelLibrary";
 
 export type StudioTool = "select" | "trace" | "via" | "probe" | "delete";
@@ -42,6 +43,9 @@ interface PcbStudioCanvasProps {
   selectedId: { kind: "component" | "trace" | "via"; id: string } | null;
   layers: StudioLayerState;
   simLedStates?: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
+  drcIssues?: DrcIssue[];
+  highlightedTraceIds?: Set<string>;
+  highlightedViaIds?: Set<string>;
   probes?: ProbePin[];
   onProbeClick?: (target: {
     kind: "trace" | "pad" | "via";
@@ -101,6 +105,12 @@ function worldToBoard(wx: number, wz: number, widthMm: number, heightMm: number)
   return { x: wx + widthMm / 2, y: wz + heightMm / 2 };
 }
 
+function isLightColor(hex: string): boolean {
+  const c = new THREE.Color(hex);
+  const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  return lum > 0.55;
+}
+
 function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
   const pxPerMm = 14;
   const w = Math.max(256, Math.round(board.board.widthMm * pxPerMm));
@@ -110,9 +120,15 @@ function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
+  const maskHex = board.board.solderMaskColor || "#165a3d";
+  const lightMask = isLightColor(maskHex);
+  const inkMain = lightMask ? "rgba(17, 24, 39, 0.92)" : "rgba(255, 255, 255, 0.92)";
+  const inkSub = lightMask ? "rgba(17, 24, 39, 0.75)" : "rgba(255, 255, 255, 0.72)";
+  const inkOutline = lightMask ? "rgba(17, 24, 39, 0.65)" : "rgba(255, 255, 255, 0.72)";
+
   ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
-  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.strokeStyle = inkMain;
+  ctx.fillStyle = inkMain;
 
   // Subtle corner frame lines
   const inset = 1.8 * pxPerMm;
@@ -120,9 +136,12 @@ function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
   ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
 
   // Board silkscreen branding shifted clear of the bottom-left mounting hole
-  ctx.font = `600 ${Math.round(1.9 * pxPerMm)}px ui-monospace, monospace`;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
-  ctx.fillText("INSTACKS ECE SIMULATIONS", inset + Math.round(4.6 * pxPerMm), h - inset - 8);
+  const silkLabel = (board.board.silkscreenText ?? "INSTACKS ECE SIMULATIONS").trim();
+  if (silkLabel) {
+    ctx.font = `600 ${Math.round(1.9 * pxPerMm)}px ui-monospace, monospace`;
+    ctx.fillStyle = inkSub;
+    ctx.fillText(silkLabel, inset + Math.round(4.6 * pxPerMm), h - inset - 8);
+  }
 
   // Component outlines & reference labels
   for (const comp of board.components) {
@@ -133,7 +152,7 @@ function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
     ctx.rotate((comp.rotation * Math.PI) / 180);
 
     const fp = comp.footprint;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.strokeStyle = inkOutline;
     ctx.lineWidth = 2;
     if (fp.bodyShape === "circle") {
       ctx.beginPath();
@@ -152,7 +171,7 @@ function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
     // Upright ref label
     const offsetMm =
       comp.rotation % 180 === 0 ? comp.footprint.heightMm / 2 : comp.footprint.widthMm / 2;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.fillStyle = inkMain;
     ctx.font = `700 ${Math.round(2.0 * pxPerMm)}px ui-monospace, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
@@ -172,18 +191,22 @@ function buildTraceRibbon(
   widthBoard: number,
   heightBoard: number,
   colorHex: number,
-  isSelected: boolean
+  isSelected: boolean,
+  isNetLit = false,
+  isNetDimmed = false
 ): THREE.Group {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
-    color: isSelected ? 0x111827 : colorHex,
-    metalness: isSelected ? 0.2 : 0.72,
-    roughness: isSelected ? 0.45 : 0.32,
-    emissive: isSelected ? 0x3b82f6 : 0x000000,
-    emissiveIntensity: isSelected ? 0.25 : 0,
+    color: isSelected ? 0x111827 : isNetLit ? 0xfacc15 : colorHex,
+    metalness: isSelected ? 0.2 : isNetLit ? 0.45 : 0.72,
+    roughness: isSelected ? 0.45 : isNetLit ? 0.22 : 0.32,
+    emissive: isSelected ? 0x3b82f6 : isNetLit ? 0xf59e0b : 0x000000,
+    emissiveIntensity: isSelected ? 0.35 : isNetLit ? 0.6 : 0,
+    transparent: isNetDimmed,
+    opacity: isNetDimmed ? 0.28 : 1.0,
   });
 
-  const thick = 0.055;
+  const thick = isNetLit ? 0.085 : 0.055;
   for (let i = 0; i < points.length - 1; i++) {
     const a = boardToWorld(points[i].x, points[i].y, widthBoard, heightBoard);
     const b = boardToWorld(points[i + 1].x, points[i + 1].y, widthBoard, heightBoard);
@@ -223,6 +246,9 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       selectedId,
       layers,
       simLedStates,
+      drcIssues = [],
+      highlightedTraceIds,
+      highlightedViaIds,
       probes = [],
       onProbeClick,
       onSelect,
@@ -242,6 +268,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
     const partsGroupRef = useRef<THREE.Group | null>(null);
     const tracesGroupRef = useRef<THREE.Group | null>(null);
     const padsGroupRef = useRef<THREE.Group | null>(null);
+    const drcGroupRef = useRef<THREE.Group | null>(null);
     const ghostGroupRef = useRef<THREE.Group | null>(null);
     const draftLineRef = useRef<THREE.Line | null>(null);
     const selRingRef = useRef<THREE.LineLoop | null>(null);
@@ -425,14 +452,16 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       const padsGroup = new THREE.Group();
       const tracesGroup = new THREE.Group();
       const partsGroup = new THREE.Group();
+      const drcGroup = new THREE.Group();
       const ghostGroup = new THREE.Group();
       ghostGroup.visible = false;
-      scene.add(boardGroup, padsGroup, tracesGroup, partsGroup, ghostGroup);
+      scene.add(boardGroup, padsGroup, tracesGroup, partsGroup, drcGroup, ghostGroup);
 
       boardGroupRef.current = boardGroup;
       padsGroupRef.current = padsGroup;
       tracesGroupRef.current = tracesGroup;
       partsGroupRef.current = partsGroup;
+      drcGroupRef.current = drcGroup;
       ghostGroupRef.current = ghostGroup;
 
       // Pad magnetic snap ring
@@ -945,6 +974,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         disposeObjectTree(padsGroup, true);
         disposeObjectTree(tracesGroup, true);
         disposeObjectTree(partsGroup, false);
+        disposeObjectTree(drcGroup, true);
         disposeObjectTree(ghostGroup, false);
         controls.dispose();
         renderer.dispose();
@@ -970,11 +1000,13 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
 
       const { widthMm, heightMm } = board.board;
 
-      // Realistic 1.6 mm matte green FR-4 substrate
+      // Realistic 1.6 mm FR-4 substrate with customizable solder mask color
+      const maskColor = new THREE.Color(board.board.solderMaskColor || "#165a3d");
+      const lightMask = isLightColor(board.board.solderMaskColor || "#165a3d");
       const pcbMat = new THREE.MeshStandardMaterial({
-        color: 0x165a3d,
-        roughness: 0.72,
-        metalness: 0.05,
+        color: maskColor,
+        roughness: lightMask ? 0.55 : 0.72,
+        metalness: 0.04,
       });
       const pcbMesh = new THREE.Mesh(
         new THREE.BoxGeometry(widthMm, BOARD_THICKNESS, heightMm),
@@ -988,7 +1020,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       // Subtle beveled outline border
       const edgeLine = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(widthMm + 0.06, BOARD_THICKNESS + 0.04, heightMm + 0.06)),
-        new THREE.LineBasicMaterial({ color: 0x0f3e2a })
+        new THREE.LineBasicMaterial({ color: maskColor.clone().multiplyScalar(0.7) })
       );
       edgeLine.position.y = -BOARD_THICKNESS / 2;
       boardGroup.add(edgeLine);
@@ -1065,11 +1097,16 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
       }
 
-      // Copper traces
+      // Copper traces (supports net highlighting across Top & Bottom layers!)
+      const hasNetHighlight =
+        (highlightedTraceIds && highlightedTraceIds.size > 0) ||
+        (highlightedViaIds && highlightedViaIds.size > 0);
       for (const tr of board.traces) {
         if (tr.layer === "top" && !layers.topCopper) continue;
         if (tr.layer === "bottom" && !layers.bottomCopper) continue;
         const isSel = selectedId?.kind === "trace" && selectedId.id === tr.id;
+        const isNetLit = Boolean(highlightedTraceIds?.has(tr.id));
+        const isNetDimmed = Boolean(hasNetHighlight && !isNetLit && !isSel);
         const ribbon = buildTraceRibbon(
           tr.points,
           tr.widthMm,
@@ -1077,7 +1114,9 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
           widthMm,
           heightMm,
           tr.layer === "top" ? 0xd95f20 : 0x2563eb,
-          isSel
+          isSel,
+          isNetLit,
+          isNetDimmed
         );
         ribbon.userData.traceId = tr.id;
         tracesGroup.add(ribbon);
@@ -1086,9 +1125,19 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       // Plated vias
       for (const v of board.vias) {
         const vw = boardToWorld(v.x, v.y, widthMm, heightMm);
+        const isViaLit = Boolean(highlightedViaIds?.has(v.id));
+        const viaMat = isViaLit
+          ? new THREE.MeshStandardMaterial({
+              color: 0xfacc15,
+              emissive: 0xf59e0b,
+              emissiveIntensity: 0.7,
+              metalness: 0.5,
+              roughness: 0.2,
+            })
+          : holeRingMat;
         const viaRing = new THREE.Mesh(
           new THREE.CylinderGeometry(v.outerDiameterMm / 2, v.outerDiameterMm / 2, BOARD_THICKNESS + 0.12, 16),
-          holeRingMat
+          viaMat
         );
         viaRing.position.set(vw.x, -BOARD_THICKNESS / 2, vw.z);
         padsGroup.add(viaRing);
@@ -1100,7 +1149,36 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         viaHole.position.set(vw.x, -BOARD_THICKNESS / 2, vw.z);
         padsGroup.add(viaHole);
       }
-    }, [board, layers, selectedId]);
+    }, [board, layers, selectedId, highlightedTraceIds, highlightedViaIds]);
+
+    // Render crisp 3D DRC error/warning marker rings on exact problem coordinates
+    useEffect(() => {
+      const drcGroup = drcGroupRef.current;
+      if (!drcGroup) return;
+      disposeObjectTree(drcGroup, true);
+      drcGroup.clear();
+      if (!drcIssues || drcIssues.length === 0) return;
+
+      const { widthMm, heightMm } = board.board;
+      for (const issue of drcIssues) {
+        const pos = boardToWorld(issue.x, issue.y, widthMm, heightMm);
+        const color = issue.level === "error" ? 0xdc2626 : 0xd97706;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.8, 2.5, 24),
+          new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(pos.x, 0.22, pos.z);
+        drcGroup.add(ring);
+
+        const pin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.18, 5.5, 8),
+          new THREE.MeshBasicMaterial({ color, toneMapped: false })
+        );
+        pin.position.set(pos.x, 2.8, pos.z);
+        drcGroup.add(pin);
+      }
+    }, [drcIssues, board.board.widthMm, board.board.heightMm]);
 
     // Sync real 3D KiCad STEP components
     useEffect(() => {

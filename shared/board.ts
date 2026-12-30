@@ -92,6 +92,8 @@ export interface BoardJson {
     heightMm: number;
     gridMm: number;
     layers: 2;
+    solderMaskColor?: string;
+    silkscreenText?: string;
   };
   components: BoardComponent[];
   traces: BoardTrace[];

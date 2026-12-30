@@ -18,7 +18,9 @@ import {
   RotateCw,
   Save,
   Search,
+  ShieldCheck,
   Square,
+  Table2,
   Trash2,
   Undo2,
   Upload,
@@ -43,6 +45,9 @@ import {
   sanitizeSlug,
 } from "./export/boardIO";
 import { exportGerberZip } from "./export/gerberExporter";
+import { exportBomCsv, exportCplCsv } from "./export/manufacturingCsv";
+import { runBoardDrc, type DrcReport } from "./pcb/drcChecker";
+import { buildSpiceNetlist } from "./sim/netlistBuilder";
 import {
   runBoardSimulation,
   runTransientSimulation,
@@ -109,6 +114,7 @@ export const App: React.FC = () => {
   const [tranBusy, setTranBusy] = useState(false);
   const [probes, setProbes] = useState<ProbePin[]>([]);
   const [showNetlist, setShowNetlist] = useState(false);
+  const [drcReport, setDrcReport] = useState<DrcReport | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +163,7 @@ export const App: React.FC = () => {
     setArmedPart(null);
     setSimResult(null);
     setTranResult(null);
+    setDrcReport(null);
     setProbes([]);
   }, []);
 
@@ -365,6 +372,7 @@ export const App: React.FC = () => {
       tranRunIdRef.current++;
       setSimResult(null);
       setTranResult(null);
+      setDrcReport(null);
       setProbes([]);
       setSelected(null);
       studioRef.current?.setCameraPreset("iso");
@@ -495,6 +503,38 @@ export const App: React.FC = () => {
     board && selected?.kind === "component"
       ? board.components.find((c) => c.id === selected.id) ?? null
       : null;
+
+  // Automatic full-net highlighting across Top & Bottom copper when selecting a trace or via
+  const netHighlight = useMemo(() => {
+    const empty = { traceIds: new Set<string>(), viaIds: new Set<string>(), netNode: null as string | null };
+    if (!board || !selected || selected.kind === "component") return empty;
+    const netInfo = buildSpiceNetlist(board);
+    const targetNode =
+      selected.kind === "trace"
+        ? netInfo.traceToNode[selected.id]
+        : netInfo.viaToNode[selected.id];
+    if (!targetNode) return empty;
+    const traceIds = new Set<string>();
+    const viaIds = new Set<string>();
+    for (const [id, n] of Object.entries(netInfo.traceToNode)) {
+      if (n === targetNode) traceIds.add(id);
+    }
+    for (const [id, n] of Object.entries(netInfo.viaToNode)) {
+      if (n === targetNode) viaIds.add(id);
+    }
+    return { traceIds, viaIds, netNode: targetNode };
+  }, [board, selected]);
+
+  const handleRunDrc = useCallback(() => {
+    if (!board) return;
+    const report = runBoardDrc(board);
+    setDrcReport(report);
+    if (report.errorCount === 0 && report.warningCount === 0) {
+      showToast("DRC passed: zero errors or warnings!");
+    } else {
+      showToast(`DRC: ${report.errorCount} error(s), ${report.warningCount} warning(s)`);
+    }
+  }, [board, showToast]);
 
   if (booting || !board) {
     return (
@@ -641,6 +681,14 @@ export const App: React.FC = () => {
         <div className="topbar-section">
           <button
             type="button"
+            className={`tool-btn ${drcReport ? "active" : ""}`}
+            onClick={handleRunDrc}
+            title="Run Design Rule Check (collisions, board edge, clearance, unrouted pins)"
+          >
+            <ShieldCheck size={13} /> DRC
+          </button>
+          <button
+            type="button"
             className={`btn-run ${simResult ? "running" : ""}`}
             disabled={simBusy}
             onClick={() => void handleRunSim()}
@@ -779,6 +827,30 @@ export const App: React.FC = () => {
                   <Package size={13} />
                   <span>Gerber + Drill (.zip)</span>
                 </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    const f = exportBomCsv(board, activeProject?.title || "ece_board");
+                    setExportOpen(false);
+                    showToast(`Exported ${f}`);
+                  }}
+                >
+                  <Table2 size={13} />
+                  <span>Bill of Materials (.csv)</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    const f = exportCplCsv(board, activeProject?.title || "ece_board");
+                    setExportOpen(false);
+                    showToast(`Exported ${f}`);
+                  }}
+                >
+                  <Crosshair size={13} />
+                  <span>Pick &amp; Place (.csv)</span>
+                </button>
               </div>
             )}
           </div>
@@ -850,6 +922,9 @@ export const App: React.FC = () => {
             selectedId={selected}
             layers={layers}
             simLedStates={simResult?.ledStateMap}
+            drcIssues={drcReport?.issues}
+            highlightedTraceIds={netHighlight.traceIds}
+            highlightedViaIds={netHighlight.viaIds}
             probes={probes}
             onProbeClick={(t) => void handleProbeClick(t)}
             onSelect={setSelected}
@@ -862,7 +937,9 @@ export const App: React.FC = () => {
             <div className="hint-chip">
               {armedPart
                 ? `Click board to place ${SHORT_LABELS[armedPart.slug] || armedPart.name} (Esc cancels)`
-                : tool === "trace"
+                : netHighlight.netNode !== null
+                  ? `Highlighted Net N${netHighlight.netNode} (${netHighlight.traceIds.size} trace(s), ${netHighlight.viaIds.size} via(s))`
+                  : tool === "trace"
                   ? `Click pads to route ${activeLayer} trace (double-click to finish)`
                   : tool === "via"
                     ? "Click board to place via hole"
@@ -897,6 +974,46 @@ export const App: React.FC = () => {
               Bottom
             </button>
           </div>
+
+          {/* Visual DRC Report Card */}
+          {drcReport && (
+            <div className="drc-panel">
+              <div className="sim-panel-head">
+                <span className="sim-panel-title">
+                  <span
+                    className={`dot-sm ${
+                      drcReport.errorCount > 0 ? "err" : drcReport.warningCount > 0 ? "warn" : "ok"
+                    }`}
+                  />
+                  DRC ({drcReport.errorCount} err, {drcReport.warningCount} warn)
+                </span>
+                <button
+                  type="button"
+                  className="sim-close"
+                  onClick={() => setDrcReport(null)}
+                  title="Close DRC"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="sim-block" style={{ borderBottom: "none" }}>
+                {drcReport.issues.length === 0 ? (
+                  <div className="drc-pass">All checks passed. Ready to manufacture!</div>
+                ) : (
+                  <div className="drc-list">
+                    {drcReport.issues.map((iss) => (
+                      <div key={iss.id} className={`sim-diag ${iss.level}`}>
+                        <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                        <span>
+                          <strong>[{iss.code}]</strong> {iss.message}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Real ngspice WASM Simulation Results Card */}
           {simResult && (
@@ -1407,6 +1524,55 @@ export const App: React.FC = () => {
                     <span className="input-unit mono">mm</span>
                   </div>
                 </div>
+              </div>
+              <div className="field" style={{ marginTop: 9 }}>
+                <label>Solder Mask Color</label>
+                <div className="mask-swatches">
+                  {[
+                    { hex: "#165a3d", name: "Classic Green" },
+                    { hex: "#1c2026", name: "Matte Black" },
+                    { hex: "#1e3a8a", name: "Cobalt Blue" },
+                    { hex: "#7f1d1d", name: "Crimson Red" },
+                    { hex: "#4c1d95", name: "Royal Purple" },
+                    { hex: "#e5e7eb", name: "Lab White" },
+                  ].map((c) => {
+                    const active = (board.board.solderMaskColor || "#165a3d") === c.hex;
+                    return (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.name}
+                        className={`mask-dot ${active ? "active" : ""}`}
+                        style={{ background: c.hex }}
+                        onClick={() =>
+                          handleBoardChange(
+                            {
+                              ...board,
+                              board: { ...board.board, solderMaskColor: c.hex },
+                            },
+                            true
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="field">
+                <label>Silkscreen Label</label>
+                <input
+                  value={board.board.silkscreenText ?? "INSTACKS ECE SIMULATIONS"}
+                  maxLength={40}
+                  onChange={(e) =>
+                    handleBoardChange(
+                      {
+                        ...board,
+                        board: { ...board.board, silkscreenText: e.target.value },
+                      },
+                      false
+                    )
+                  }
+                />
               </div>
               <button
                 type="button"
