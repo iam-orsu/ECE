@@ -32,6 +32,7 @@ interface PcbStudioCanvasProps {
   armedPart: CatalogComponent | null;
   selectedId: { kind: "component" | "trace" | "via"; id: string } | null;
   layers: StudioLayerState;
+  simLedStates?: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
   onSelect: (sel: { kind: "component" | "trace" | "via"; id: string } | null) => void;
   onBoardChange: (next: BoardJson, recordHistory: boolean) => void;
   onPartPlaced: () => void;
@@ -169,6 +170,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       armedPart,
       selectedId,
       layers,
+      simLedStates,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -969,8 +971,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         const wPos = boardToWorld(comp.x, comp.y, widthMm, heightMm);
         const existing = compMeshMapRef.current.get(comp.id);
         const ledColor = typeof comp.props?.ledColor === "string" ? comp.props.ledColor : "";
-        const lit = Boolean(comp.props?.lit);
-        const visualKey = `${comp.catalogSlug}|${ledColor}|${lit}`;
+        const simBrightness = simLedStates?.[comp.id]?.brightness ?? 0;
+        const visualKey = `${comp.catalogSlug}|${ledColor}|${simBrightness.toFixed(2)}`;
 
         if (existing && existing.userData.visualKey === visualKey) {
           existing.position.set(wPos.x, 0, wPos.z);
@@ -988,7 +990,12 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
           const stillThere = stateRef.current.board.components.find((c) => c.id === comp.id);
           if (!stillThere) return;
 
-          const clone = cloneComponentModel(tpl, comp.catalogSlug, stillThere.props);
+          const clone = cloneComponentModel(
+            tpl,
+            comp.catalogSlug,
+            stillThere.props,
+            simBrightness
+          );
           clone.userData.compId = comp.id;
           clone.userData.visualKey = visualKey;
           const pos = boardToWorld(
@@ -1008,7 +1015,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       return () => {
         cancelled = true;
       };
-    }, [board.components, board.board.widthMm, board.board.heightMm, layers.components]);
+    }, [board.components, board.board.widthMm, board.board.heightMm, layers.components, simLedStates]);
 
     // Update selection ring
     useEffect(() => {

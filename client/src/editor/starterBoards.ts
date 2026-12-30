@@ -1,13 +1,10 @@
-import type {
-  BoardComponent,
-  BoardJson,
-  CatalogComponent,
-} from "../../../shared/board";
+import type { BoardComponent, BoardJson, CatalogComponent } from "../../../shared/board";
 import { getWorldPadPosition, makeId } from "./boardMath";
 
 /**
- * Builds a clean, realistic starter PCB populated with real 3D KiCad components
- * so students immediately land on a tangible board instead of an empty void.
+ * Builds a real, 100% simulatable starter PCB:
+ * 9V Battery -> Push Button SW1 -> (R1 330ohm + Red LED1) & (R2 470ohm + Green LED2) -> GND.
+ * Pressing "Run" solves it with real ngspice WASM and lights both 3D LEDs from real current!
  */
 export function buildDemoStudioBoard(catalog: CatalogComponent[]): BoardJson {
   const bySlug = new Map(catalog.map((c) => [c.slug, c]));
@@ -48,57 +45,74 @@ export function buildDemoStudioBoard(catalog: CatalogComponent[]): BoardJson {
     return comp;
   };
 
-  const bat = add("power_dc", "BT1", "3V", 18, 28, 0);
-  const ic = add("timer_555", "U1", "NE555", 42, 26, 0);
-  const r1 = add("resistor", "R1", "220", 57, 17, 0);
-  const led = add("led", "LED1", "Red", 68, 26, 90, { ledColor: "#dc2626", lit: true });
-  const cap = add("capacitor_electrolytic", "C1", "10uF", 34, 42, 0);
-  const btn = add("push_button", "SW1", "PUSH", 56, 42, 0);
-  const hdr = add("header_4pin", "J1", "IO", 10, 14, 0);
+  const bat = add("power_dc", "BT1", "9V", 18, 28, 0);
+  const sw = add("push_button", "SW1", "PUSH", 33, 18, 0, { pressed: true });
+  const r1 = add("resistor", "R1", "330", 49, 15.5, 0);
+  const led1 = add("led", "LED1", "Red", 66, 17, 90, { ledColor: "#dc2626" });
+  const r2 = add("resistor", "R2", "470", 49, 31, 0);
+  const led2 = add("led", "LED2", "Green", 66, 32, 90, { ledColor: "#16a34a" });
+  const cap = add("capacitor_electrolytic", "C1", "10uF", 33, 39, 0);
+  const gnd = add("ground", "GND1", "0V", 44, 46, 0);
+  add("header_4pin", "J1", "IO", 8, 13, 0);
 
-  // Add clean top and bottom copper traces connecting real pad positions
   const trace = (
     net: string,
     layer: "top" | "bottom",
     points: Array<{ x: number; y: number }>,
-    widthMm = 0.65
+    widthMm = 0.7
   ) => {
     if (points.length >= 2) {
       board.traces.push({ id: makeId("tr"), net, layer, widthMm, points });
     }
   };
 
-  if (bat && ic && r1 && led && cap && btn && hdr) {
+  if (bat && sw && r1 && led1 && r2 && led2 && cap && gnd) {
     const batP = getWorldPadPosition(bat, bat.footprint.pads[0]);
     const batN = getWorldPadPosition(bat, bat.footprint.pads[1]);
+    const sw1 = getWorldPadPosition(sw, sw.footprint.pads[0]);
+    const sw2 = getWorldPadPosition(sw, sw.footprint.pads[1]);
     const r1L = getWorldPadPosition(r1, r1.footprint.pads[0]);
     const r1R = getWorldPadPosition(r1, r1.footprint.pads[1]);
-    const ledA = getWorldPadPosition(led, led.footprint.pads[0]);
-    const ledK = getWorldPadPosition(led, led.footprint.pads[1]);
-    const u1Out = getWorldPadPosition(ic, ic.footprint.pads[2]);
-    const u1Vcc = getWorldPadPosition(ic, ic.footprint.pads[7]);
-    const u1Gnd = getWorldPadPosition(ic, ic.footprint.pads[0]);
+    const led1A = getWorldPadPosition(led1, led1.footprint.pads[0]);
+    const led1K = getWorldPadPosition(led1, led1.footprint.pads[1]);
+    const r2L = getWorldPadPosition(r2, r2.footprint.pads[0]);
+    const r2R = getWorldPadPosition(r2, r2.footprint.pads[1]);
+    const led2A = getWorldPadPosition(led2, led2.footprint.pads[0]);
+    const led2K = getWorldPadPosition(led2, led2.footprint.pads[1]);
     const capP = getWorldPadPosition(cap, cap.footprint.pads[0]);
     const capN = getWorldPadPosition(cap, cap.footprint.pads[1]);
-    const btn1 = getWorldPadPosition(btn, btn.footprint.pads[0]);
-    const btn2 = getWorldPadPosition(btn, btn.footprint.pads[1]);
+    const gndP = getWorldPadPosition(gnd, gnd.footprint.pads[0]);
 
-    // Power rail (top copper)
-    trace("VCC", "top", [batP, { x: batP.x, y: 12 }, { x: u1Vcc.x, y: 12 }, u1Vcc], 0.8);
-    // 555 output -> resistor -> LED
-    trace("SIG", "top", [u1Out, { x: 48, y: u1Out.y }, { x: 48, y: r1L.y }, r1L], 0.65);
-    trace("LED_A", "top", [r1R, { x: ledA.x, y: r1R.y }, ledA], 0.65);
-    // Cap + button branch
-    trace("TIMING", "top", [capP, { x: capP.x, y: 36 }, { x: btn1.x, y: 36 }, btn1], 0.6);
-    // Ground return (bottom copper)
-    trace("GND", "bottom", [ledK, { x: ledK.x, y: 49 }, { x: batN.x, y: 49 }, batN], 0.85);
-    trace("GND", "bottom", [capN, { x: capN.x, y: 49 }], 0.7);
-    trace("GND", "bottom", [btn2, { x: btn2.x, y: 49 }], 0.7);
-    trace("GND", "bottom", [u1Gnd, { x: 28, y: u1Gnd.y }, { x: 28, y: 49 }], 0.7);
+    // +9V to switch input (top copper)
+    trace("VIN", "top", [batP, { x: batP.x, y: sw1.y }, sw1], 0.85);
+    // Switched +9V bus to R1, R2, and C1+ (top copper, routed cleanly around C1-)
+    trace("VSW", "top", [sw2, { x: r1L.x, y: sw2.y }, r1L], 0.8);
+    trace("VSW", "top", [{ x: 39.5, y: sw2.y }, { x: 39.5, y: r2L.y }, r2L], 0.75);
+    trace("VSW", "top", [{ x: 39.5, y: r2L.y }, { x: 26, y: r2L.y }, { x: 26, y: capP.y }, capP], 0.7);
+    // Branch 1: R1 -> LED1 anode
+    trace("LED1_A", "top", [r1R, { x: led1A.x, y: r1R.y }, led1A], 0.7);
+    // Branch 2: R2 -> LED2 anode
+    trace("LED2_A", "top", [r2R, { x: led2A.x, y: r2R.y }, led2A], 0.7);
+
+    // Common GND bus (bottom copper)
+    trace(
+      "GND",
+      "bottom",
+      [
+        batN,
+        { x: batN.x, y: gndP.y },
+        gndP,
+        { x: led2K.x, y: gndP.y },
+        led2K,
+      ],
+      0.85
+    );
+    trace("GND", "bottom", [led1K, { x: 72, y: led1K.y }, { x: 72, y: gndP.y }, { x: led2K.x, y: gndP.y }], 0.8);
+    trace("GND", "bottom", [capN, { x: capN.x, y: gndP.y }], 0.75);
 
     board.vias.push(
-      { id: makeId("via"), x: 28, y: 49, outerDiameterMm: 1.6, drillDiameterMm: 0.8, net: "GND" },
-      { id: makeId("via"), x: 48, y: r1L.y, outerDiameterMm: 1.5, drillDiameterMm: 0.75, net: "SIG" }
+      { id: makeId("via"), x: 39.5, y: r2L.y, outerDiameterMm: 1.5, drillDiameterMm: 0.75, net: "VSW" },
+      { id: makeId("via"), x: gndP.x, y: gndP.y, outerDiameterMm: 1.6, drillDiameterMm: 0.8, net: "GND" }
     );
   }
 

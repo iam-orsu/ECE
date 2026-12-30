@@ -382,17 +382,18 @@ export async function loadComponentTemplate(slug: string): Promise<THREE.Group> 
 export function cloneComponentModel(
   template: THREE.Group,
   slug: string,
-  props?: Record<string, string | number | boolean>
+  props?: Record<string, string | number | boolean>,
+  simBrightness?: number
 ): THREE.Group {
   const clone = template.clone(true);
   const applyLedProps = (mat: THREE.Material) => {
     if (mat instanceof THREE.MeshPhysicalMaterial) {
       const ledColor = typeof props?.ledColor === "string" ? props.ledColor : "#dc2626";
-      const lit = Boolean(props?.lit);
+      const glowStrength = simBrightness !== undefined ? simBrightness : 0;
       mat.color.set(ledColor);
-      if (lit) {
+      if (glowStrength > 0.05) {
         mat.emissive.set(ledColor);
-        mat.emissiveIntensity = 0.75;
+        mat.emissiveIntensity = Math.min(2.2, glowStrength * 1.15);
       } else {
         mat.emissive.set(0x000000);
         mat.emissiveIntensity = 0;

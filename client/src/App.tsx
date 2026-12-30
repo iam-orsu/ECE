@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CircleDot,
   Cpu,
   MousePointer2,
   PanelRight,
+  Play,
   Plus,
   Redo2,
   RotateCw,
   Save,
+  Square,
   Trash2,
   Undo2,
   Waypoints,
+  X,
 } from "lucide-react";
 import type {
   BoardJson,
@@ -22,16 +26,14 @@ import type {
 } from "../../shared/board";
 import { api } from "./api";
 import { buildDemoStudioBoard } from "./editor/starterBoards";
+import { runBoardSimulation, type SimulationSummary } from "./sim/spiceRunner";
 import {
   PcbStudioCanvas,
   type PcbStudioHandle,
   type StudioLayerState,
   type StudioTool,
 } from "./three/PcbStudioCanvas";
-import {
-  getComponentThumbnail,
-  SHORT_LABELS,
-} from "./three/stepModelLibrary";
+import { getComponentThumbnail, SHORT_LABELS } from "./three/stepModelLibrary";
 
 export const App: React.FC = () => {
   const studioRef = useRef<PcbStudioHandle | null>(null);
@@ -51,7 +53,7 @@ export const App: React.FC = () => {
 
   const [tool, setTool] = useState<StudioTool>("select");
   const [activeLayer, setActiveLayer] = useState<CopperLayer>("top");
-  const [snapMm, setSnapMm] = useState<number>(0); // Smooth continuous drag by default
+  const [snapMm, setSnapMm] = useState<number>(0);
   const [armedPart, setArmedPart] = useState<CatalogComponent | null>(null);
   const [selected, setSelected] = useState<{
     kind: "component" | "trace" | "via";
@@ -67,9 +69,14 @@ export const App: React.FC = () => {
     components: true,
   });
 
+  // Real ngspice WASM simulation state
+  const [simBusy, setSimBusy] = useState(false);
+  const [simResult, setSimResult] = useState<SimulationSummary | null>(null);
+  const [showNetlist, setShowNetlist] = useState(false);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast((c) => (c === msg ? null : c)), 2200);
+    window.setTimeout(() => setToast((c) => (c === msg ? null : c)), 2400);
   }, []);
 
   const loadBoardIntoEditor = useCallback((proj: ProjectDetail) => {
@@ -80,9 +87,9 @@ export const App: React.FC = () => {
     setDirty(false);
     setSelected(null);
     setArmedPart(null);
+    setSimResult(null);
   }, []);
 
-  // Boot directly into the 3D PCB Studio (auto-creates a real demo board if DB is empty)
   useEffect(() => {
     let alive = true;
     const boot = async () => {
@@ -99,13 +106,12 @@ export const App: React.FC = () => {
         if (projRes.projects.length > 0) {
           const first = await api.getProject(projRes.projects[0].id);
           if (!alive) return;
-          // If an older empty board exists, populate demo only when user asks or on brand-new DB
           loadBoardIntoEditor(first.project);
         } else {
           const demoBoard = buildDemoStudioBoard(catRes.components);
           const created = await api.createProject(
-            "555 LED Demo Board",
-            "Starter board with real 3D KiCad components",
+            "Dual LED Demo Board",
+            "9V + Push Button + Red/Green LEDs (ngspice ready)",
             demoBoard
           );
           if (!alive) return;
@@ -124,11 +130,9 @@ export const App: React.FC = () => {
     };
   }, [loadBoardIntoEditor]);
 
-  // Progressively auto-render crisp studio 3D icons from real KiCad STEP models
   useEffect(() => {
     if (catalog.length === 0) return;
     let cancelled = false;
-
     const loadThumbs = async () => {
       for (const part of catalog) {
         if (cancelled) return;
@@ -137,7 +141,7 @@ export const App: React.FC = () => {
           if (cancelled) return;
           setThumbs((prev) => (prev[part.slug] ? prev : { ...prev, [part.slug]: url }));
         } catch {
-          // Keep placeholder gracefully if one model fails
+          // keep placeholder gracefully
         }
       }
     };
@@ -147,7 +151,6 @@ export const App: React.FC = () => {
     };
   }, [catalog]);
 
-  // Auto-open compact inspector when selecting a component
   useEffect(() => {
     if (selected) setInspectorOpen(true);
   }, [selected]);
@@ -167,6 +170,30 @@ export const App: React.FC = () => {
     },
     [historyIdx]
   );
+
+  const handleRunSim = useCallback(async (targetBoard?: BoardJson) => {
+    const b = targetBoard ?? board;
+    if (!b) return;
+    setSimBusy(true);
+    try {
+      const res = await runBoardSimulation(b);
+      setSimResult(res);
+      if (!res.ok) {
+        showToast("Check simulation warnings");
+      } else {
+        const litCount = res.leds.filter((l) => l.isOn).length;
+        showToast(
+          res.leds.length > 0
+            ? `Simulated: ${litCount}/${res.leds.length} LED(s) ON`
+            : "Simulation complete"
+        );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Simulation failed");
+    } finally {
+      setSimBusy(false);
+    }
+  }, [board, showToast]);
 
   const undo = useCallback(() => {
     if (historyIdx <= 0) return;
@@ -251,7 +278,6 @@ export const App: React.FC = () => {
     setSelected(null);
   }, [board, selected, handleBoardChange]);
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -333,12 +359,12 @@ export const App: React.FC = () => {
             type="button"
             className="tool-btn"
             onClick={() => {
-              if (!board) return;
               const demo = buildDemoStudioBoard(catalog);
               handleBoardChange(demo, true);
-              showToast("Loaded 3D Demo Board");
+              setSimResult(null);
+              showToast("Loaded dual-LED demo board. Press Run to simulate!");
             }}
-            title="Load 3D demo circuit with real KiCad components"
+            title="Load simulatable dual-LED demo board"
           >
             Demo
           </button>
@@ -408,9 +434,32 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-section">
+          <button
+            type="button"
+            className={`btn-run ${simResult ? "running" : ""}`}
+            disabled={simBusy}
+            onClick={() => void handleRunSim()}
+            title="Run real ngspice WASM simulation on this board"
+          >
+            <Play size={12} fill="currentColor" />
+            {simBusy ? "Solving..." : simResult ? "Re-run" : "Run"}
+          </button>
+          {simResult && (
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => setSimResult(null)}
+              title="Stop simulation"
+            >
+              <Square size={11} fill="currentColor" />
+            </button>
+          )}
+
+          <div className="divider" />
+
           <select
             className="board-select"
-            style={{ width: 96 }}
+            style={{ width: 90 }}
             value={snapMm}
             onChange={(e) => setSnapMm(Number(e.target.value))}
             title="Drag snap grid"
@@ -458,7 +507,6 @@ export const App: React.FC = () => {
       </header>
 
       <div className="workspace">
-        {/* Compact visual parts rail with real 3D rendered icons */}
         <aside className="parts-rail">
           <div className="rail-search-wrap">
             <input
@@ -499,7 +547,6 @@ export const App: React.FC = () => {
           </div>
         </aside>
 
-        {/* Full-bleed 3D PCB Studio viewport */}
         <main className="viewport-stage">
           <PcbStudioCanvas
             ref={studioRef}
@@ -510,6 +557,7 @@ export const App: React.FC = () => {
             armedPart={armedPart}
             selectedId={selected}
             layers={layers}
+            simLedStates={simResult?.ledStateMap}
             onSelect={setSelected}
             onBoardChange={handleBoardChange}
             onPartPlaced={() => setArmedPart(null)}
@@ -519,14 +567,14 @@ export const App: React.FC = () => {
           <div className="viewport-overlay">
             <div className="hint-chip">
               {armedPart
-                ? `Click board to place real 3D ${SHORT_LABELS[armedPart.slug] || armedPart.name} (Esc to cancel)`
+                ? `Click board to place ${SHORT_LABELS[armedPart.slug] || armedPart.name} (Esc cancels)`
                 : tool === "trace"
                   ? `Click pads to route ${activeLayer} trace (double-click to finish)`
                   : tool === "via"
                     ? "Click board to place via hole"
                     : tool === "delete"
                       ? "Click a component or trace to delete"
-                      : "Drag parts smoothly · Drag empty space to orbit · R rotates"}
+                      : "Drag parts smoothly · Drag empty space to orbit · Press Run to simulate"}
             </div>
           </div>
 
@@ -553,9 +601,105 @@ export const App: React.FC = () => {
               Bottom
             </button>
           </div>
+
+          {/* Real ngspice WASM Simulation Results Card */}
+          {simResult && (
+            <div className="sim-panel">
+              <div className="sim-panel-head">
+                <span className="sim-panel-title">
+                  <span className={`dot-sm ${simResult.ok ? "ok" : "warn"}`} />
+                  ngspice Simulation
+                </span>
+                <button
+                  type="button"
+                  className="sim-close"
+                  onClick={() => setSimResult(null)}
+                  title="Close results"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              {simResult.leds.length > 0 && (
+                <div className="sim-block">
+                  <div className="sim-label">LEDs</div>
+                  {simResult.leds.map((led) => (
+                    <div key={led.compId} className="sim-row">
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span
+                          className="led-ind"
+                          style={{
+                            background: led.isOn ? led.color : "#cbd5e1",
+                            boxShadow: led.isOn ? `0 0 8px ${led.color}` : "none",
+                          }}
+                        />
+                        <strong>{led.ref}</strong>
+                      </span>
+                      <span className="mono">
+                        {led.isOn ? "ON" : "OFF"} · {led.currentMa.toFixed(1)} mA ·{" "}
+                        {led.voltageDropV.toFixed(2)} V
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {simResult.sources.length > 0 && (
+                <div className="sim-block">
+                  <div className="sim-label">Power Source</div>
+                  {simResult.sources.map((src) => (
+                    <div key={src.compId} className="sim-row">
+                      <strong>{src.ref}</strong>
+                      <span className="mono">
+                        {src.voltageV.toFixed(1)} V · {src.currentMa.toFixed(1)} mA total
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {simResult.diagnostics.length > 0 && (
+                <div className="sim-block">
+                  <div className="sim-label">Checks</div>
+                  {simResult.diagnostics.map((d, i) => (
+                    <div key={i} className={`sim-diag ${d.level}`}>
+                      <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                      <span>{d.message}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {simResult.nodeVoltages.length > 0 && (
+                <div className="sim-block">
+                  <div className="sim-label">Node Voltages</div>
+                  <div className="sim-nodes">
+                    {simResult.nodeVoltages.map((nv) => (
+                      <div key={nv.node} className="sim-row mono">
+                        <span style={{ color: "var(--text-muted)" }}>
+                          N{nv.node} ({nv.label})
+                        </span>
+                        <strong>{nv.volts.toFixed(2)} V</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="sim-block" style={{ borderBottom: "none" }}>
+                <button
+                  type="button"
+                  className="sim-link-btn"
+                  onClick={() => setShowNetlist((s) => !s)}
+                >
+                  {showNetlist ? "Hide SPICE Netlist" : "View SPICE Netlist"}
+                </button>
+                {showNetlist && <pre className="sim-netlist mono">{simResult.netlist}</pre>}
+              </div>
+            </div>
+          )}
         </main>
 
-        {/* Collapsible minimal right Inspector */}
         {inspectorOpen && (
           <aside className="inspector">
             <div className="insp-section">
@@ -580,7 +724,13 @@ export const App: React.FC = () => {
                     />
                   </div>
                   <div className="field">
-                    <label>Value</label>
+                    <label>
+                      {selectedComp.catalogSlug === "power_dc"
+                        ? "Voltage (e.g. 9V, 5V)"
+                        : selectedComp.catalogSlug === "resistor"
+                          ? "Resistance (e.g. 330, 1k)"
+                          : "Value"}
+                    </label>
                     <input
                       value={selectedComp.value}
                       onChange={(e) =>
@@ -597,54 +747,65 @@ export const App: React.FC = () => {
                     />
                   </div>
                   {selectedComp.catalogSlug === "led" && (
-                    <>
-                      <div className="field">
-                        <label>LED Color</label>
-                        <select
-                          value={String(selectedComp.props?.ledColor || "#dc2626")}
-                          onChange={(e) => {
-                            const ledColor = e.target.value;
-                            handleBoardChange(
-                              {
-                                ...board,
-                                components: board.components.map((c) =>
-                                  c.id === selectedComp.id
-                                    ? { ...c, props: { ...c.props, ledColor } }
-                                    : c
-                                ),
-                              },
-                              true
-                            );
-                          }}
-                        >
-                          <option value="#dc2626">Red</option>
-                          <option value="#16a34a">Green</option>
-                          <option value="#2563eb">Blue</option>
-                          <option value="#eab308">Yellow</option>
-                        </select>
-                      </div>
-                      <label className="toggle-line">
-                        <span>LED Glow (Preview)</span>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedComp.props?.lit)}
-                          onChange={(e) => {
-                            const lit = e.target.checked;
-                            handleBoardChange(
-                              {
-                                ...board,
-                                components: board.components.map((c) =>
-                                  c.id === selectedComp.id
-                                    ? { ...c, props: { ...c.props, lit } }
-                                    : c
-                                ),
-                              },
-                              true
-                            );
-                          }}
-                        />
-                      </label>
-                    </>
+                    <div className="field">
+                      <label>LED Color</label>
+                      <select
+                        value={String(selectedComp.props?.ledColor || "#dc2626")}
+                        onChange={(e) => {
+                          const ledColor = e.target.value;
+                          handleBoardChange(
+                            {
+                              ...board,
+                              components: board.components.map((c) =>
+                                c.id === selectedComp.id
+                                  ? { ...c, props: { ...c.props, ledColor } }
+                                  : c
+                              ),
+                            },
+                            true
+                          );
+                        }}
+                      >
+                        <option value="#dc2626">Red</option>
+                        <option value="#16a34a">Green</option>
+                        <option value="#2563eb">Blue</option>
+                        <option value="#eab308">Yellow</option>
+                      </select>
+                    </div>
+                  )}
+                  {(selectedComp.catalogSlug === "push_button" ||
+                    selectedComp.catalogSlug === "switch_toggle") && (
+                    <label className="toggle-line">
+                      <span>
+                        {selectedComp.catalogSlug === "push_button"
+                          ? "Button Pressed (Closed)"
+                          : "Switch Closed (ON)"}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={
+                          selectedComp.catalogSlug === "push_button"
+                            ? selectedComp.props?.pressed !== false
+                            : selectedComp.props?.closed !== false
+                        }
+                        onChange={(e) => {
+                          const key =
+                            selectedComp.catalogSlug === "push_button" ? "pressed" : "closed";
+                          const nextBoard = {
+                            ...board,
+                            components: board.components.map((c) =>
+                              c.id === selectedComp.id
+                                ? { ...c, props: { ...c.props, [key]: e.target.checked } }
+                                : c
+                            ),
+                          };
+                          handleBoardChange(nextBoard, true);
+                          if (simResult) {
+                            void handleRunSim(nextBoard);
+                          }
+                        }}
+                      />
+                    </label>
                   )}
                   <div className="row-btns">
                     <button
@@ -661,7 +822,12 @@ export const App: React.FC = () => {
                   </div>
                 </div>
               ) : selected?.kind === "trace" ? (
-                <button type="button" className="btn-danger" style={{ width: "100%" }} onClick={deleteSelected}>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  style={{ width: "100%" }}
+                  onClick={deleteSelected}
+                >
                   <Trash2 size={13} /> Delete Trace
                 </button>
               ) : (
@@ -770,7 +936,8 @@ export const App: React.FC = () => {
                 onClick={() => {
                   const demo = buildDemoStudioBoard(catalog);
                   handleBoardChange(demo, true);
-                  showToast("Loaded demo 3D board");
+                  setSimResult(null);
+                  showToast("Reset to Dual-LED Demo Board");
                 }}
               >
                 Reset to Demo Board
@@ -787,8 +954,8 @@ export const App: React.FC = () => {
           {snapMm === 0 ? "Smooth" : `${snapMm} mm`}
         </span>
         <span>
-          {board.board.widthMm}×{board.board.heightMm} mm · {board.components.length} parts ·{" "}
-          {board.traces.length} traces · Real KiCad 3D STEP
+          {board.board.widthMm}x{board.board.heightMm} mm · {board.components.length} parts ·{" "}
+          {board.traces.length} traces · ngspice WASM ready
         </span>
       </footer>
 
