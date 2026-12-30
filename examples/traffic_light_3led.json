@@ -1,6 +1,6 @@
 {
   "title": "Traffic Light 3-LED Board",
-  "exportedAt": "2026-12-30T04:15:27.320Z",
+  "exportedAt": "2026-12-30T04:16:14.784Z",
   "app": "ECE Studio",
   "boardJson": {
     "schemaVersion": 1,
@@ -13,7 +13,7 @@
     },
     "components": [
       {
-        "id": "cmp_wq3w6co",
+        "id": "cmp_9j5esx6",
         "catalogSlug": "power_dc",
         "ref": "BT1",
         "value": "9V",
@@ -54,7 +54,7 @@
         }
       },
       {
-        "id": "cmp_vtv1ho2",
+        "id": "cmp_fscqmv4",
         "catalogSlug": "push_button",
         "ref": "SW1",
         "value": "PUSH",
@@ -120,7 +120,7 @@
         }
       },
       {
-        "id": "cmp_g4vdpb7",
+        "id": "cmp_8wm2297",
         "catalogSlug": "resistor",
         "ref": "R1",
         "value": "330",
@@ -161,7 +161,7 @@
         }
       },
       {
-        "id": "cmp_tjr1ja4",
+        "id": "cmp_1dbely9",
         "catalogSlug": "led",
         "ref": "LED1",
         "value": "Red",
@@ -205,7 +205,7 @@
         }
       },
       {
-        "id": "cmp_hpxu6bh",
+        "id": "cmp_pdvv3h8",
         "catalogSlug": "resistor",
         "ref": "R2",
         "value": "470",
@@ -246,7 +246,7 @@
         }
       },
       {
-        "id": "cmp_jy3bj4a",
+        "id": "cmp_jmzycuq",
         "catalogSlug": "led",
         "ref": "LED2",
         "value": "Yellow",
@@ -290,7 +290,7 @@
         }
       },
       {
-        "id": "cmp_j6diln9",
+        "id": "cmp_kvrm6qt",
         "catalogSlug": "resistor",
         "ref": "R3",
         "value": "470",
@@ -331,7 +331,7 @@
         }
       },
       {
-        "id": "cmp_lhzuhxd",
+        "id": "cmp_hqoufeu",
         "catalogSlug": "led",
         "ref": "LED3",
         "value": "Green",
@@ -375,7 +375,7 @@
         }
       },
       {
-        "id": "cmp_wao333r",
+        "id": "cmp_dhkb92q",
         "catalogSlug": "capacitor_electrolytic",
         "ref": "C1",
         "value": "10uF",
@@ -416,7 +416,7 @@
         }
       },
       {
-        "id": "cmp_xo8yv6d",
+        "id": "cmp_p45m2eg",
         "catalogSlug": "ground",
         "ref": "GND1",
         "value": "0V",
@@ -446,7 +446,7 @@
         }
       },
       {
-        "id": "cmp_xom72d7",
+        "id": "cmp_us39p9z",
         "catalogSlug": "header_4pin",
         "ref": "J1",
         "value": "EXP",
@@ -511,7 +511,7 @@
     ],
     "traces": [
       {
-        "id": "tr_foixkhi",
+        "id": "tr_3wnpigy",
         "net": "VIN",
         "layer": "top",
         "widthMm": 0.85,
@@ -531,7 +531,7 @@
         ]
       },
       {
-        "id": "tr_8xwuddy",
+        "id": "tr_dr4jzm4",
         "net": "VSW",
         "layer": "top",
         "widthMm": 0.8,
@@ -555,7 +555,7 @@
         ]
       },
       {
-        "id": "tr_v5lt4qy",
+        "id": "tr_yp1a8bh",
         "net": "VSW",
         "layer": "top",
         "widthMm": 0.8,
@@ -575,7 +575,7 @@
         ]
       },
       {
-        "id": "tr_r3xh4yi",
+        "id": "tr_cfk3y0j",
         "net": "VSW",
         "layer": "top",
         "widthMm": 0.8,
@@ -595,7 +595,7 @@
         ]
       },
       {
-        "id": "tr_52wpz1a",
+        "id": "tr_nvp17ne",
         "net": "VSW",
         "layer": "top",
         "widthMm": 0.7,
@@ -619,7 +619,7 @@
         ]
       },
       {
-        "id": "tr_cxcggnt",
+        "id": "tr_8y9wl5f",
         "net": "LED1_A",
         "layer": "top",
         "widthMm": 0.7,
@@ -629,8 +629,12 @@
             "y": 14
           },
           {
-            "x": 74,
+            "x": 64,
             "y": 14
+          },
+          {
+            "x": 64,
+            "y": 12.73
           },
           {
             "x": 74,
@@ -639,7 +643,7 @@
         ]
       },
       {
-        "id": "tr_50dqki9",
+        "id": "tr_8adr4u7",
         "net": "LED2_A",
         "layer": "top",
         "widthMm": 0.7,
@@ -649,8 +653,12 @@
             "y": 28
           },
           {
-            "x": 74,
+            "x": 64,
             "y": 28
+          },
+          {
+            "x": 64,
+            "y": 26.73
           },
           {
             "x": 74,
@@ -659,7 +667,7 @@
         ]
       },
       {
-        "id": "tr_1lzb5dl",
+        "id": "tr_glkz1ey",
         "net": "LED3_A",
         "layer": "top",
         "widthMm": 0.7,
@@ -669,8 +677,12 @@
             "y": 42
           },
           {
-            "x": 74,
+            "x": 64,
             "y": 42
+          },
+          {
+            "x": 64,
+            "y": 40.73
           },
           {
             "x": 74,
@@ -679,7 +691,7 @@
         ]
       },
       {
-        "id": "tr_d2vfmc6",
+        "id": "tr_dzuolwi",
         "net": "GND",
         "layer": "bottom",
         "widthMm": 0.9,
@@ -703,7 +715,7 @@
         ]
       },
       {
-        "id": "tr_b4rv7x9",
+        "id": "tr_gt8v6h8",
         "net": "GND",
         "layer": "bottom",
         "widthMm": 0.75,
@@ -719,7 +731,7 @@
         ]
       },
       {
-        "id": "tr_nhd3tcl",
+        "id": "tr_mmmk64d",
         "net": "GND",
         "layer": "bottom",
         "widthMm": 0.8,
@@ -739,7 +751,7 @@
         ]
       },
       {
-        "id": "tr_al84arb",
+        "id": "tr_j5e6thj",
         "net": "GND",
         "layer": "bottom",
         "widthMm": 0.8,
@@ -755,7 +767,7 @@
         ]
       },
       {
-        "id": "tr_bco3s6j",
+        "id": "tr_or74lpn",
         "net": "GND",
         "layer": "bottom",
         "widthMm": 0.8,
@@ -773,7 +785,7 @@
     ],
     "vias": [
       {
-        "id": "via_9pyhdf3",
+        "id": "via_la7yg9z",
         "x": 43,
         "y": 28,
         "outerDiameterMm": 1.5,
@@ -781,7 +793,7 @@
         "net": "VSW"
       },
       {
-        "id": "via_uxmf3j3",
+        "id": "via_kwxdicj",
         "x": 82,
         "y": 52,
         "outerDiameterMm": 1.6,
