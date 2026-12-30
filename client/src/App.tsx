@@ -5,6 +5,7 @@ import {
   CircleDot,
   Cpu,
   Crosshair,
+  Download,
   MousePointer2,
   PanelRight,
   Play,
@@ -29,6 +30,7 @@ import type {
 import { api } from "./api";
 import { WaveformChart } from "./components/WaveformChart";
 import { buildDemoStudioBoard } from "./editor/starterBoards";
+import { exportGerberZip } from "./export/gerberExporter";
 import {
   runBoardSimulation,
   runTransientSimulation,
@@ -584,6 +586,20 @@ export const App: React.FC = () => {
             title="Toggle Inspector"
           >
             <PanelRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="tool-btn"
+            onClick={() => {
+              void exportGerberZip(board, activeProject?.title || "ece_board")
+                .then((file) => showToast(`Downloaded ${file}`))
+                .catch((err) =>
+                  showToast(err instanceof Error ? err.message : "Export failed")
+                );
+            }}
+            title="Download manufacturing-ready Gerber + Drill ZIP"
+          >
+            <Download size={13} /> Gerber
           </button>
           <button
             type="button"
