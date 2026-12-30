@@ -155,6 +155,7 @@ function createProceduralFallback(slug: string): THREE.Group {
     );
     slider.position.set(-1.3, 4.4, 0);
     slider.castShadow = true;
+    slider.userData.isSwitchSlider = true;
     group.add(slider);
 
     for (const px of [-2.54, 0, 2.54]) {
@@ -429,6 +430,38 @@ function getLedRichColor(rawHex: string): string {
   return "#ff1a1a";
 }
 
+const potDialRingGeom = new THREE.CylinderGeometry(1.55, 1.65, 0.45, 20);
+const potDialBarGeom = new THREE.BoxGeometry(0.32, 0.16, 1.25);
+
+/** Updates movable 3D sub-parts (switch slider, potentiometer wiper dial) in-place with zero rebuilds. */
+export function applyPhysicalControlState(
+  root: THREE.Object3D,
+  slug: string,
+  props?: Record<string, string | number | boolean>
+) {
+  if (slug === "switch_toggle") {
+    const posB = props?.position === "B" || props?.closed === false;
+    root.traverse((obj) => {
+      if (obj.userData.isSwitchSlider) {
+        obj.position.x = posB ? 1.3 : -1.3;
+      }
+    });
+    return;
+  }
+
+  if (slug === "potentiometer") {
+    const rawWiper = typeof props?.wiper === "number" ? props.wiper : 50;
+    const clamped = Math.max(1, Math.min(99, rawWiper));
+    // Map 1%..99% to -135deg..+135deg rotary sweep (clockwise as percentage increases)
+    const angle = -((clamped - 50) / 49) * (Math.PI * 0.75);
+    root.traverse((obj) => {
+      if (obj.userData.isPotDial) {
+        obj.rotation.y = angle;
+      }
+    });
+  }
+}
+
 export function cloneComponentModel(
   template: THREE.Group,
   slug: string,
@@ -534,6 +567,32 @@ export function cloneComponentModel(
     light.position.set(0, 6.2, 0);
     clone.add(light);
   }
+
+  // Add a crisp rotary wiper indicator on top of the potentiometer so turning it is visible in 3D
+  if (slug === "potentiometer") {
+    clone.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(clone);
+    const dial = new THREE.Group();
+    dial.userData.isPotDial = true;
+
+    const collar = new THREE.Mesh(
+      potDialRingGeom,
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.45, roughness: 0.35 })
+    );
+    dial.add(collar);
+
+    const indicator = new THREE.Mesh(
+      potDialBarGeom,
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.15, roughness: 0.35 })
+    );
+    indicator.position.set(0, 0.25, -0.45);
+    dial.add(indicator);
+
+    dial.position.set(0, box.max.y + 0.12, 0);
+    clone.add(dial);
+  }
+
+  applyPhysicalControlState(clone, slug, props);
 
   return clone;
 }

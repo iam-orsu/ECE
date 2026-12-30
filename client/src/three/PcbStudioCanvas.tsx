@@ -10,7 +10,11 @@ import type {
 } from "../../../shared/board";
 import { getWorldPadPosition, makeId, nextRefDesignator, snapToGrid } from "../editor/boardMath";
 import type { DrcIssue } from "../pcb/drcChecker";
-import { cloneComponentModel, loadComponentTemplate } from "./stepModelLibrary";
+import {
+  applyPhysicalControlState,
+  cloneComponentModel,
+  loadComponentTemplate,
+} from "./stepModelLibrary";
 
 export type StudioTool = "select" | "trace" | "via" | "probe" | "delete";
 
@@ -57,6 +61,7 @@ interface PcbStudioCanvasProps {
   onButtonPressChange?: (compId: string, pressed: boolean) => void;
   onSwitchToggle?: (compId: string) => void;
   onPotSelect?: (compId: string) => void;
+  onPotWiperChange?: (compId: string, wiper: number) => void;
   onSelect: (sel: { kind: "component" | "trace" | "via"; id: string } | null) => void;
   onBoardChange: (next: BoardJson, recordHistory: boolean) => void;
   onPartPlaced: () => void;
@@ -262,6 +267,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onButtonPressChange,
       onSwitchToggle,
       onPotSelect,
+      onPotWiperChange,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -311,6 +317,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onButtonPressChange,
       onSwitchToggle,
       onPotSelect,
+      onPotWiperChange,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -329,6 +336,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onButtonPressChange,
       onSwitchToggle,
       onPotSelect,
+      onPotWiperChange,
       onSelect,
       onBoardChange,
       onPartPlaced,
@@ -710,7 +718,16 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             y: snapped.y,
             rotation: 0,
             side: "top",
-            props: part.slug === "led" ? { ledColor: "#dc2626", lit: true } : undefined,
+            props:
+              part.slug === "led"
+                ? { ledColor: "#dc2626", lit: true }
+                : part.slug === "push_button"
+                  ? { pressed: false }
+                  : part.slug === "switch_toggle"
+                    ? { position: "A", closed: true }
+                    : part.slug === "potentiometer"
+                      ? { wiper: 50 }
+                      : undefined,
             footprint: part.footprint,
           };
           s.onBoardChange({ ...s.board, components: [...s.board.components, newComp] }, true);
@@ -981,6 +998,27 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
       };
 
+      const onWheel = (e: WheelEvent) => {
+        const s = stateRef.current;
+        if (!s.simActive || s.tool === "probe") return;
+        const compId = pickComponentId(e.clientX, e.clientY);
+        if (!compId) return;
+        const comp = s.board.components.find((c) => c.id === compId);
+        if (comp?.catalogSlug !== "potentiometer") return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        const currWiper = typeof comp.props?.wiper === "number" ? comp.props.wiper : 50;
+        const delta = e.deltaY < 0 ? 5 : -5;
+        const nextWiper = Math.max(1, Math.min(99, currWiper + delta));
+        if (nextWiper === currWiper) return;
+        const meshGroup = compMeshMapRef.current.get(compId);
+        if (meshGroup) {
+          applyPhysicalControlState(meshGroup, "potentiometer", { ...comp.props, wiper: nextWiper });
+        }
+        s.onPotWiperChange?.(compId, nextWiper);
+      };
+
       const onDoubleClick = () => {
         const s = stateRef.current;
         if (s.simActive) return;
@@ -1027,6 +1065,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       ro.observe(host);
 
       renderer.domElement.addEventListener("pointerdown", onPointerDown);
+      renderer.domElement.addEventListener("wheel", onWheel, { passive: false, capture: true });
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", releaseHeldButton);
@@ -1079,6 +1118,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         cancelAnimationFrame(rafId);
         ro.disconnect();
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("wheel", onWheel, { capture: true });
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", releaseHeldButton);
@@ -1332,6 +1372,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         if (existing && existing.userData.visualKey === visualKey) {
           existing.position.set(wPos.x, pressedOffset, wPos.z);
           existing.rotation.y = (-comp.rotation * Math.PI) / 180;
+          applyPhysicalControlState(existing, comp.catalogSlug, comp.props);
           continue;
         }
 

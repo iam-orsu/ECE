@@ -372,6 +372,23 @@ export const App: React.FC = () => {
     setInspectorOpen(true);
   }, []);
 
+  const handlePotWiperChange = useCallback(
+    (compId: string, wiper: number) => {
+      const curr = boardRef.current;
+      if (!curr) return;
+      const nextBoard: BoardJson = {
+        ...curr,
+        components: curr.components.map((c) =>
+          c.id === compId ? { ...c, props: { ...c.props, wiper } } : c
+        ),
+      };
+      boardRef.current = nextBoard;
+      setBoard(nextBoard);
+      void handleRunSim(nextBoard, { silent: true });
+    },
+    [handleRunSim]
+  );
+
   const handleRunWaveforms = useCallback(
     async (stopMs = tranStopMs) => {
       if (!board) return;
@@ -1023,6 +1040,7 @@ export const App: React.FC = () => {
             onButtonPressChange={handleButtonPressChange}
             onSwitchToggle={handleSwitchToggle}
             onPotSelect={handlePotSelect}
+            onPotWiperChange={handlePotWiperChange}
             onSelect={setSelected}
             onBoardChange={handleBoardChange}
             onPartPlaced={() => setArmedPart(null)}
@@ -1034,7 +1052,7 @@ export const App: React.FC = () => {
               {simActive
                 ? tool === "probe"
                   ? "SIM LIVE · Probe mode: click any trace, pad, or via to measure voltage"
-                  : "SIM LIVE · Hold push buttons to press · Click switches to flip · Stop to edit"
+                  : "SIM LIVE · Hold buttons · Click switches · Scroll pots · Stop to edit"
                 : armedPart
                 ? `Click board to place ${SHORT_LABELS[armedPart.slug] || armedPart.name} (Esc cancels)`
                 : netHighlight.netNode !== null
