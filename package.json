@@ -1,0 +1,15 @@
+{
+  "name": "ece-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "All-in-one browser ECE platform for students: V1 direct-on-board 2D PCB editor and simulator",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build:server": "npm --prefix server run build",
+    "build:client": "npm --prefix client run build",
+    "build": "npm run build:server && npm run build:client",
+    "db:setup": "npm --prefix server run db:setup"
+  }
+}
