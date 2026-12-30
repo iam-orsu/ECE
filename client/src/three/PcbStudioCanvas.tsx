@@ -112,7 +112,9 @@ function isLightColor(hex: string): boolean {
 }
 
 function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
-  const pxPerMm = 14;
+  const maxDim = Math.max(20, board.board.widthMm, board.board.heightMm);
+  // Cap silkscreen canvas at 2048px so oversized boards never crash WebGL memory
+  const pxPerMm = Math.min(14, Math.max(4, Math.floor(2048 / maxDim)));
   const w = Math.max(256, Math.round(board.board.widthMm * pxPerMm));
   const h = Math.max(256, Math.round(board.board.heightMm * pxPerMm));
   const canvas = document.createElement("canvas");
@@ -193,15 +195,16 @@ function buildTraceRibbon(
   colorHex: number,
   isSelected: boolean,
   isNetLit = false,
-  isNetDimmed = false
+  isNetDimmed = false,
+  netHighlightHex = 0xfacc15
 ): THREE.Group {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
-    color: isSelected ? 0x111827 : isNetLit ? 0xfacc15 : colorHex,
+    color: isSelected ? 0x111827 : isNetLit ? netHighlightHex : colorHex,
     metalness: isSelected ? 0.2 : isNetLit ? 0.45 : 0.72,
     roughness: isSelected ? 0.45 : isNetLit ? 0.22 : 0.32,
-    emissive: isSelected ? 0x3b82f6 : isNetLit ? 0xf59e0b : 0x000000,
-    emissiveIntensity: isSelected ? 0.35 : isNetLit ? 0.6 : 0,
+    emissive: isSelected ? 0x3b82f6 : isNetLit ? netHighlightHex : 0x000000,
+    emissiveIntensity: isSelected ? 0.35 : isNetLit ? 0.45 : 0,
     transparent: isNetDimmed,
     opacity: isNetDimmed ? 0.28 : 1.0,
   });
@@ -1098,6 +1101,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       }
 
       // Copper traces (supports net highlighting across Top & Bottom layers!)
+      const netHighlightHex = lightMask ? 0x7c3aed : 0xfacc15;
       const hasNetHighlight =
         (highlightedTraceIds && highlightedTraceIds.size > 0) ||
         (highlightedViaIds && highlightedViaIds.size > 0);
@@ -1116,7 +1120,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
           tr.layer === "top" ? 0xd95f20 : 0x2563eb,
           isSel,
           isNetLit,
-          isNetDimmed
+          isNetDimmed,
+          netHighlightHex
         );
         ribbon.userData.traceId = tr.id;
         tracesGroup.add(ribbon);
@@ -1128,9 +1133,9 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         const isViaLit = Boolean(highlightedViaIds?.has(v.id));
         const viaMat = isViaLit
           ? new THREE.MeshStandardMaterial({
-              color: 0xfacc15,
-              emissive: 0xf59e0b,
-              emissiveIntensity: 0.7,
+              color: netHighlightHex,
+              emissive: netHighlightHex,
+              emissiveIntensity: 0.55,
               metalness: 0.5,
               roughness: 0.2,
             })

@@ -44,9 +44,50 @@ export function parseImportedBoardJson(rawText: string): { board: BoardJson; tit
       ? boardMeta.gridMm
       : 1.27;
 
+  const solderMaskColor =
+    boardMeta &&
+    typeof boardMeta.solderMaskColor === "string" &&
+    /^#[0-9a-fA-F]{6}$/.test(boardMeta.solderMaskColor)
+      ? boardMeta.solderMaskColor
+      : undefined;
+  const silkscreenText =
+    boardMeta && typeof boardMeta.silkscreenText === "string"
+      ? boardMeta.silkscreenText.slice(0, 40)
+      : undefined;
+
   if (!Array.isArray(candidate.components)) {
     throw new Error("Invalid board JSON: missing 'components' array.");
   }
+
+  const validTraces = Array.isArray(candidate.traces)
+    ? (candidate.traces as BoardJson["traces"]).filter(
+        (tr) =>
+          tr &&
+          typeof tr.id === "string" &&
+          (tr.layer === "top" || tr.layer === "bottom") &&
+          typeof tr.widthMm === "number" &&
+          Number.isFinite(tr.widthMm) &&
+          Array.isArray(tr.points) &&
+          tr.points.length >= 2 &&
+          tr.points.every(
+            (p) => p && typeof p.x === "number" && Number.isFinite(p.x) && typeof p.y === "number" && Number.isFinite(p.y)
+          )
+      )
+    : [];
+
+  const validVias = Array.isArray(candidate.vias)
+    ? (candidate.vias as BoardJson["vias"]).filter(
+        (v) =>
+          v &&
+          typeof v.id === "string" &&
+          typeof v.x === "number" &&
+          Number.isFinite(v.x) &&
+          typeof v.y === "number" &&
+          Number.isFinite(v.y) &&
+          typeof v.outerDiameterMm === "number" &&
+          typeof v.drillDiameterMm === "number"
+      )
+    : [];
 
   const board: BoardJson = {
     schemaVersion: 1,
@@ -54,12 +95,14 @@ export function parseImportedBoardJson(rawText: string): { board: BoardJson; tit
     board: {
       widthMm,
       heightMm,
-      gridMm,
+      gridMm: Number.isFinite(gridMm) && gridMm >= 0 ? gridMm : 1.27,
       layers: 2,
+      ...(solderMaskColor ? { solderMaskColor } : {}),
+      ...(silkscreenText !== undefined ? { silkscreenText } : {}),
     },
     components: candidate.components as BoardJson["components"],
-    traces: Array.isArray(candidate.traces) ? (candidate.traces as BoardJson["traces"]) : [],
-    vias: Array.isArray(candidate.vias) ? (candidate.vias as BoardJson["vias"]) : [],
+    traces: validTraces,
+    vias: validVias,
   };
 
   for (const comp of board.components) {
@@ -68,11 +111,22 @@ export function parseImportedBoardJson(rawText: string): { board: BoardJson; tit
       typeof comp.id !== "string" ||
       typeof comp.catalogSlug !== "string" ||
       typeof comp.x !== "number" ||
+      !Number.isFinite(comp.x) ||
       typeof comp.y !== "number" ||
+      !Number.isFinite(comp.y) ||
       !comp.footprint ||
-      !Array.isArray(comp.footprint.pads)
+      !Array.isArray(comp.footprint.pads) ||
+      !comp.footprint.pads.every(
+        (p) =>
+          p &&
+          typeof p.id === "string" &&
+          typeof p.x === "number" &&
+          Number.isFinite(p.x) &&
+          typeof p.y === "number" &&
+          Number.isFinite(p.y)
+      )
     ) {
-      throw new Error("Invalid component entry inside JSON file.");
+      throw new Error("Invalid component or pad entry inside JSON file.");
     }
   }
 

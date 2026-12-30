@@ -585,6 +585,10 @@ button {
 
 .hint-chip {
   pointer-events: auto;
+  max-width: calc(100vw - 440px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1271,4 +1275,22 @@ button {
 
 .mask-dot.active {
   box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--primary);
+}
+
+/* Laptop width polish so top toolbar never overflows or clips */
+@media (max-width: 1320px) {
+  .brand-text {
+    display: none;
+  }
+  .seg-btn {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .tool-btn {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .board-select {
+    max-width: 120px;
+  }
 }

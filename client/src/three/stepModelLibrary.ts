@@ -496,7 +496,6 @@ export function cloneComponentModel(
       })
     );
     core.position.set(0, 5.2, 0);
-    core.userData.keepSharedTexture = false;
     clone.add(core);
 
     // 2. Thick normal-blended radial halo aura (actually pops brightly over white backdrop!)

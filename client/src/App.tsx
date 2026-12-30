@@ -232,6 +232,9 @@ export const App: React.FC = () => {
     if (selected) setInspectorOpen(true);
   }, [selected]);
 
+  const drcOpenRef = useRef(false);
+  drcOpenRef.current = drcReport !== null;
+
   const handleBoardChange = useCallback((next: BoardJson, recordHistory: boolean) => {
     editSeqRef.current++;
     setBoard(next);
@@ -244,6 +247,9 @@ export const App: React.FC = () => {
       const nextState = { items: capped, index: capped.length - 1 };
       historyRef.current = nextState;
       setHistoryState(nextState);
+      if (drcOpenRef.current) {
+        setDrcReport(runBoardDrc(next));
+      }
     }
   }, []);
 
@@ -590,6 +596,7 @@ export const App: React.FC = () => {
               tranRunIdRef.current++;
               setSimResult(null);
               setTranResult(null);
+              setDrcReport(null);
               setProbes([]);
               showToast("Loaded dual-LED demo board. Press Run to simulate!");
             }}
@@ -1489,7 +1496,7 @@ export const App: React.FC = () => {
                             ...board,
                             board: {
                               ...board.board,
-                              widthMm: Math.max(30, Number(e.target.value) || 82),
+                              widthMm: Math.min(200, Math.max(30, Number(e.target.value) || 82)),
                             },
                           },
                           true
@@ -1514,7 +1521,7 @@ export const App: React.FC = () => {
                             ...board,
                             board: {
                               ...board.board,
-                              heightMm: Math.max(30, Number(e.target.value) || 56),
+                              heightMm: Math.min(200, Math.max(30, Number(e.target.value) || 56)),
                             },
                           },
                           true
@@ -1585,6 +1592,7 @@ export const App: React.FC = () => {
                   tranRunIdRef.current++;
                   setSimResult(null);
                   setTranResult(null);
+                  setDrcReport(null);
                   setProbes([]);
                   showToast("Loaded Dual-LED Demo Circuit");
                 }}
