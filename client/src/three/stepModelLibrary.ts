@@ -1,0 +1,481 @@
+import * as THREE from "three";
+import occtimportjs from "occt-import-js";
+
+export interface StepModelSpec {
+  url: string;
+  /** Optional explicit rotation override (Euler radians) after loading Z-up KiCad STEP. */
+  rotX?: number;
+  rotY?: number;
+  rotZ?: number;
+  /** Vertical seating offset in mm after aligning bounding box min Y to 0. */
+  seatY?: number;
+  /** Optional override color for translucent LED dome or body accents. */
+  targetScale?: number;
+  /** Short friendly label for compact parts rail. */
+  shortLabel: string;
+}
+
+export const STEP_MODELS: Record<string, StepModelSpec> = {
+  led: { url: "/models/led.step", shortLabel: "5mm LED", seatY: -1.6 },
+  resistor: { url: "/models/resistor.step", shortLabel: "Resistor", seatY: -1.4 },
+  capacitor_electrolytic: {
+    url: "/models/capacitor_electrolytic.step",
+    shortLabel: "Elec Cap",
+    seatY: -1.5,
+  },
+  capacitor_ceramic: {
+    url: "/models/capacitor_ceramic.step",
+    shortLabel: "Cer Cap",
+    seatY: -1.4,
+  },
+  diode: { url: "/models/diode.step", shortLabel: "Diode", seatY: -1.4 },
+  opamp_lm741: { url: "/models/dip8.step", shortLabel: "LM741 IC", seatY: -1.5 },
+  timer_555: { url: "/models/dip8.step", shortLabel: "555 Timer", seatY: -1.5 },
+  npn_transistor: { url: "/models/npn_transistor.step", shortLabel: "NPN TO-92", seatY: -1.5 },
+  push_button: { url: "/models/push_button.step", shortLabel: "Button", seatY: -1.2 },
+  header_2pin: { url: "/models/header_2pin.step", shortLabel: "Header 1x2", seatY: -1.6 },
+  header_4pin: { url: "/models/header_4pin.step", shortLabel: "Header 1x4", seatY: -1.6 },
+  inductor: { url: "/models/inductor.step", shortLabel: "Inductor", seatY: -1.4 },
+  potentiometer: { url: "/models/potentiometer.step", shortLabel: "Potentiometer", seatY: -1.6 },
+  power_dc: { url: "/models/power_dc.step", shortLabel: "Battery", seatY: -0.2 },
+  esp32_devkit_outline: { url: "/models/esp32.step", shortLabel: "ESP32", seatY: 0 },
+};
+
+export const SHORT_LABELS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(STEP_MODELS).map(([k, v]) => [k, v.shortLabel])),
+  ground: "Ground",
+  vcc: "VCC Rail",
+  switch_toggle: "Switch",
+};
+
+interface OcctBrepFace {
+  first: number;
+  last: number;
+  color: [number, number, number] | null;
+}
+
+interface OcctResult {
+  success: boolean;
+  meshes: Array<{
+    name?: string;
+    color?: [number, number, number];
+    attributes: {
+      position: { array: ArrayLike<number> };
+      normal?: { array: ArrayLike<number> };
+    };
+    index?: { array: ArrayLike<number> };
+    brep_faces?: OcctBrepFace[];
+  }>;
+}
+
+interface OcctInstance {
+  ReadStepFile(buffer: Uint8Array, params?: Record<string, unknown>): OcctResult;
+}
+
+let occtPromise: Promise<OcctInstance> | null = null;
+let wasmQueue: Promise<unknown> = Promise.resolve();
+const templateCache = new Map<string, THREE.Group>();
+const loadingCache = new Map<string, Promise<THREE.Group>>();
+const thumbnailCache = new Map<string, string>();
+
+let thumbRenderer: THREE.WebGLRenderer | null = null;
+
+function getOcct(): Promise<OcctInstance> {
+  if (!occtPromise) {
+    const init = occtimportjs as unknown as (opts: {
+      locateFile: (file: string) => string;
+    }) => Promise<OcctInstance>;
+    occtPromise = init({
+      locateFile: (file: string) => `/${file}`,
+    });
+  }
+  return occtPromise;
+}
+
+function enqueueWasm<T>(fn: () => Promise<T>): Promise<T> {
+  const next = wasmQueue.then(fn, fn);
+  wasmQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+function createProceduralFallback(slug: string): THREE.Group {
+  const group = new THREE.Group();
+  const brass = new THREE.MeshStandardMaterial({
+    color: 0xd9a74a,
+    metalness: 0.78,
+    roughness: 0.28,
+  });
+
+  if (slug === "ground" || slug === "vcc") {
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.9, 0.7, 24),
+      brass
+    );
+    base.position.y = 0.35;
+    base.castShadow = true;
+    group.add(base);
+
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.3, 2.2, 24),
+      new THREE.MeshStandardMaterial({
+        color: slug === "ground" ? 0x1f2937 : 0xdc2626,
+        roughness: 0.45,
+        metalness: 0.1,
+      })
+    );
+    ring.position.y = 1.6;
+    ring.castShadow = true;
+    group.add(ring);
+
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.5, 24), brass);
+    top.position.y = 2.8;
+    group.add(top);
+    return group;
+  }
+
+  if (slug === "switch_toggle") {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(8.6, 3.6, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.55, roughness: 0.38 })
+    );
+    body.position.y = 1.8;
+    body.castShadow = true;
+    group.add(body);
+
+    const slider = new THREE.Mesh(
+      new THREE.BoxGeometry(2.0, 2.6, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55 })
+    );
+    slider.position.set(-1.3, 4.4, 0);
+    slider.castShadow = true;
+    group.add(slider);
+
+    for (const px of [-2.54, 0, 2.54]) {
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.0, 0.25), brass);
+      pin.position.set(px, -0.6, 0);
+      group.add(pin);
+    }
+    return group;
+  }
+
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(6, 3, 6),
+    new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.5 })
+  );
+  box.position.y = 1.5;
+  box.castShadow = true;
+  group.add(box);
+  return group;
+}
+
+function createMaterialForColor(
+  slug: string,
+  rgb: [number, number, number]
+): { material: THREE.Material; isLedDome: boolean } {
+  const color = new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.LinearSRGBColorSpace);
+  const brightness = (rgb[0] + rgb[1] + rgb[2]) / 3;
+  const saturation = Math.max(...rgb) - Math.min(...rgb);
+  const isSilverMetal = brightness > 0.35 && saturation < 0.08;
+  const isGoldMetal = rgb[0] > 0.45 && rgb[1] > 0.28 && rgb[2] < 0.14;
+  const isLedDome = slug === "led" && rgb[0] > 0.25 && rgb[1] < 0.15 && rgb[2] < 0.15;
+
+  if (isLedDome) {
+    return {
+      isLedDome: true,
+      material: new THREE.MeshPhysicalMaterial({
+        color: 0xdc2626,
+        roughness: 0.16,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.88,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.1,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+      }),
+    };
+  }
+
+  if (isSilverMetal) {
+    return {
+      isLedDome: false,
+      material: new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0.82,
+        roughness: 0.26,
+      }),
+    };
+  }
+
+  if (isGoldMetal) {
+    return {
+      isLedDome: false,
+      material: new THREE.MeshStandardMaterial({
+        color,
+        metalness: 0.8,
+        roughness: 0.28,
+      }),
+    };
+  }
+
+  return {
+    isLedDome: false,
+    material: new THREE.MeshStandardMaterial({
+      color,
+      metalness: 0.08,
+      roughness: 0.56,
+    }),
+  };
+}
+
+function buildGroupFromOcct(slug: string, result: OcctResult, spec: StepModelSpec): THREE.Group {
+  const inner = new THREE.Group();
+
+  for (const m of result.meshes) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(m.attributes.position.array, 3)
+    );
+    if (m.attributes.normal) {
+      geometry.setAttribute(
+        "normal",
+        new THREE.Float32BufferAttribute(m.attributes.normal.array, 3)
+      );
+    } else {
+      geometry.computeVertexNormals();
+    }
+    if (m.index) {
+      geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(m.index.array), 1));
+    }
+
+    const defaultRgb: [number, number, number] = m.color ?? [0.52, 0.52, 0.55];
+    const faces = m.brep_faces;
+
+    let mesh: THREE.Mesh;
+    if (faces && faces.length > 0 && m.index) {
+      // Group triangles by exact brep_faces color so LEDs, resistors, DIP-8 ICs render with real multi-material colors!
+      const materialMap = new Map<string, number>();
+      const materials: THREE.Material[] = [];
+      const ledDomeIndices: number[] = [];
+
+      const getMatIndex = (rgb: [number, number, number]) => {
+        const key = `${rgb[0].toFixed(3)}_${rgb[1].toFixed(3)}_${rgb[2].toFixed(3)}`;
+        const existing = materialMap.get(key);
+        if (existing !== undefined) return existing;
+        const { material, isLedDome } = createMaterialForColor(slug, rgb);
+        const idx = materials.length;
+        materials.push(material);
+        materialMap.set(key, idx);
+        if (isLedDome) ledDomeIndices.push(idx);
+        return idx;
+      };
+
+      const totalTris = Math.floor(m.index.array.length / 3);
+      let cursor = 0;
+      const sorted = [...faces].sort((a, b) => a.first - b.first);
+
+      for (const face of sorted) {
+        if (face.first > cursor) {
+          geometry.addGroup(cursor * 3, (face.first - cursor) * 3, getMatIndex(defaultRgb));
+        }
+        const count = face.last - face.first + 1;
+        if (count > 0) {
+          const rgb = face.color ?? defaultRgb;
+          geometry.addGroup(face.first * 3, count * 3, getMatIndex(rgb));
+          cursor = face.last + 1;
+        }
+      }
+      if (cursor < totalTris) {
+        geometry.addGroup(cursor * 3, (totalTris - cursor) * 3, getMatIndex(defaultRgb));
+      }
+
+      mesh = new THREE.Mesh(geometry, materials);
+      mesh.userData.ledDomeIndices = ledDomeIndices;
+    } else {
+      const { material, isLedDome } = createMaterialForColor(slug, defaultRgb);
+      mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.isLedDome = isLedDome;
+    }
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    inner.add(mesh);
+  }
+
+  // Rotate KiCad Z-up CAD model into Three.js Y-up space
+  inner.rotation.set(spec.rotX ?? -Math.PI / 2, spec.rotY ?? 0, spec.rotZ ?? 0);
+  inner.updateMatrixWorld(true);
+
+  const root = new THREE.Group();
+  root.add(inner);
+  root.updateMatrixWorld(true);
+
+  if (spec.targetScale) {
+    inner.scale.setScalar(spec.targetScale);
+    root.updateMatrixWorld(true);
+  }
+
+  // Center X/Z nicely and align bottom of model to y = seatY
+  const box = new THREE.Box3().setFromObject(inner);
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+  inner.position.x -= center.x;
+  inner.position.z -= center.z;
+  inner.position.y -= box.min.y;
+  inner.position.y += spec.seatY ?? 0;
+
+  return root;
+}
+
+export async function loadComponentTemplate(slug: string): Promise<THREE.Group> {
+  const cached = templateCache.get(slug);
+  if (cached) return cached;
+
+  const inflight = loadingCache.get(slug);
+  if (inflight) return inflight;
+
+  const spec = STEP_MODELS[slug];
+  if (!spec) {
+    const fallback = createProceduralFallback(slug);
+    templateCache.set(slug, fallback);
+    return fallback;
+  }
+
+  const p = enqueueWasm(async () => {
+    const already = templateCache.get(slug);
+    if (already) return already;
+
+    const res = await fetch(spec.url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch ${spec.url} (${res.status})`);
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    const occt = await getOcct();
+    const parsed = occt.ReadStepFile(buf, {
+      linearDeflectionType: "bounding_box_ratio",
+      linearDeflection: 0.015,
+      angularDeflection: 0.45,
+    });
+
+    if (!parsed.success || parsed.meshes.length === 0) {
+      throw new Error(`Could not parse STEP model: ${slug}`);
+    }
+
+    const group = buildGroupFromOcct(slug, parsed, spec);
+    templateCache.set(slug, group);
+    return group;
+  }).catch((err) => {
+    console.warn(`Using fallback geometry for ${slug}:`, err);
+    const fb = createProceduralFallback(slug);
+    templateCache.set(slug, fb);
+    return fb;
+  });
+
+  loadingCache.set(slug, p);
+  return p;
+}
+
+export function cloneComponentModel(
+  template: THREE.Group,
+  slug: string,
+  props?: Record<string, string | number | boolean>
+): THREE.Group {
+  const clone = template.clone(true);
+  const applyLedProps = (mat: THREE.Material) => {
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      const ledColor = typeof props?.ledColor === "string" ? props.ledColor : "#dc2626";
+      const lit = Boolean(props?.lit);
+      mat.color.set(ledColor);
+      if (lit) {
+        mat.emissive.set(ledColor);
+        mat.emissiveIntensity = 0.75;
+      } else {
+        mat.emissive.set(0x000000);
+        mat.emissiveIntensity = 0;
+      }
+    }
+  };
+
+  clone.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (Array.isArray(obj.material)) {
+      const domIdxs: number[] = Array.isArray(obj.userData.ledDomeIndices)
+        ? obj.userData.ledDomeIndices
+        : [];
+      obj.material = obj.material.map((m, idx) => {
+        const cloned = m.clone();
+        if (slug === "led" && domIdxs.includes(idx)) applyLedProps(cloned);
+        return cloned;
+      });
+    } else if (obj.material instanceof THREE.Material) {
+      const cloned = obj.material.clone();
+      if (slug === "led" && obj.userData.isLedDome) applyLedProps(cloned);
+      obj.material = cloned;
+    }
+  });
+  return clone;
+}
+
+function getThumbRenderer(): THREE.WebGLRenderer {
+  if (!thumbRenderer) {
+    thumbRenderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+    });
+    thumbRenderer.setSize(128, 128);
+    thumbRenderer.setPixelRatio(1);
+    thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    thumbRenderer.toneMappingExposure = 1.1;
+  }
+  return thumbRenderer;
+}
+
+/**
+ * Auto-renders a crisp isometric studio PNG icon straight from the real 3D model.
+ */
+export async function getComponentThumbnail(slug: string): Promise<string> {
+  const cached = thumbnailCache.get(slug);
+  if (cached) return cached;
+
+  const template = await loadComponentTemplate(slug);
+  const model = cloneComponentModel(template, slug);
+
+  const scene = new THREE.Scene();
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 1.35);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffffff, 1.8);
+  key.position.set(18, 28, 22);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xe0f2fe, 0.75);
+  rim.position.set(-20, 14, -18);
+  scene.add(rim);
+
+  scene.add(model);
+  model.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z, 2);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, maxDim * 20);
+  const dist = maxDim * 2.15;
+  camera.position.set(center.x + dist * 0.78, center.y + dist * 0.65, center.z + dist * 0.88);
+  camera.lookAt(center);
+
+  const renderer = getThumbRenderer();
+  renderer.clear();
+  renderer.render(scene, camera);
+
+  const dataUrl = renderer.domElement.toDataURL("image/png");
+  thumbnailCache.set(slug, dataUrl);
+  return dataUrl;
+}
