@@ -777,7 +777,11 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`seg-btn ${activeLayer === "top" ? "top-active" : ""}`}
-              onClick={() => setActiveLayer("top")}
+              onClick={() => {
+                setActiveLayer("top");
+                studioRef.current?.setCameraPreset("top");
+              }}
+              title="Switch to Top copper layer and view"
             >
               <span className="layer-dot" style={{ background: "var(--copper-top)" }} />
               Top
@@ -785,7 +789,11 @@ export const App: React.FC = () => {
             <button
               type="button"
               className={`seg-btn ${activeLayer === "bottom" ? "bottom-active" : ""}`}
-              onClick={() => setActiveLayer("bottom")}
+              onClick={() => {
+                setActiveLayer("bottom");
+                studioRef.current?.setCameraPreset("bottom");
+              }}
+              title="Switch to Bottom copper layer and flip board"
             >
               <span className="layer-dot" style={{ background: "var(--copper-bottom)" }} />
               Bottom

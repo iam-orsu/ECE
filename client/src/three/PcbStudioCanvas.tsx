@@ -462,6 +462,10 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       fill.position.set(-70, 50, -55);
       scene.add(fill);
 
+      const underLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      underLight.position.set(15, -90, 25);
+      scene.add(underLight);
+
       // Subtle drafting floor grid below board
       const grid = new THREE.GridHelper(240, 48, 0xd5dbe3, 0xe4e8ee);
       grid.position.y = -4.0;
@@ -1087,6 +1091,9 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
           }
         }
         controls.update();
+        const showFloor = camera.position.y >= -1.0;
+        grid.visible = showFloor;
+        shadowFloor.visible = showFloor;
         renderer.render(scene, camera);
 
         // Project pinned voltage probe badges directly in DOM for 60fps zero-re-render sync

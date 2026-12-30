@@ -667,6 +667,7 @@ button {
   flex-direction: column;
   flex-shrink: 0;
   min-height: 0;
+  overflow: hidden;
   z-index: 10;
 }
 
@@ -1336,7 +1337,14 @@ button {
     width: 178px;
   }
   .inspector {
-    width: 218px;
+    width: 206px;
+  }
+  .insp-section {
+    padding: 10px 10px;
+  }
+  .mask-swatches {
+    gap: 4px;
+    flex-wrap: wrap;
   }
   .hint-chip {
     font-size: 10.5px;
