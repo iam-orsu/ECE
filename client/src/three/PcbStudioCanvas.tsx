@@ -119,10 +119,10 @@ function createSilkscreenTexture(board: BoardJson): THREE.CanvasTexture {
   ctx.lineWidth = 2;
   ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
 
-  // Small studio board marking
+  // Board silkscreen branding shifted clear of the bottom-left mounting hole
   ctx.font = `600 ${Math.round(1.9 * pxPerMm)}px ui-monospace, monospace`;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-  ctx.fillText("ECE STUDIO REV 1.0", inset + 10, h - inset - 8);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+  ctx.fillText("INSTACKS ECE SIMULATIONS", inset + Math.round(4.6 * pxPerMm), h - inset - 8);
 
   // Component outlines & reference labels
   for (const comp of board.components) {
