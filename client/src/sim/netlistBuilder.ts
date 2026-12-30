@@ -224,6 +224,14 @@ export function buildSpiceNetlist(
     }
   }
 
+  // 5. Internal physical continuity of standard 4-pin tactile push buttons (1-3 and 2-4 bridged)
+  for (const comp of board.components) {
+    if (comp.catalogSlug === "push_button") {
+      dsu.union(`${comp.id}:1`, `${comp.id}:3`);
+      dsu.union(`${comp.id}:2`, `${comp.id}:4`);
+    }
+  }
+
   // Determine ground node root (prefer GND pad, otherwise DC source negative pin)
   const gndPad = pads.find((p) => p.comp.catalogSlug === "ground");
   const dcSourceComp = board.components.find((c) => c.catalogSlug === "power_dc");
@@ -294,9 +302,26 @@ export function buildSpiceNetlist(
   }
 
   const skippedMcus: string[] = [];
+  const usedSpiceRefs = new Set<string>();
+  const allocUniqueRef = (rawRef: string, fallback: string): string => {
+    const base = sanitizeRef(rawRef, fallback);
+    if (!usedSpiceRefs.has(base)) {
+      usedSpiceRefs.add(base);
+      return base;
+    }
+    let idx = 2;
+    while (usedSpiceRefs.has(`${base}_${idx}`)) idx++;
+    const unique = `${base}_${idx}`;
+    usedSpiceRefs.add(unique);
+    diagnostics.push({
+      level: "warning",
+      message: `Duplicate reference "${rawRef}" found; simulated as ${unique}. Rename parts to keep them unique.`,
+    });
+    return unique;
+  };
 
   for (const comp of board.components) {
-    const safeRef = sanitizeRef(comp.ref, comp.id.slice(-4));
+    const safeRef = allocUniqueRef(comp.ref, comp.id.slice(-4));
     const slug = comp.catalogSlug;
 
     if (slug === "power_dc") {

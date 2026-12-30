@@ -8,10 +8,21 @@ import { pool } from "../db/pool.js";
 const router = Router();
 
 function parseBoard(raw: unknown): BoardJson {
-  if (typeof raw === "string") {
-    return JSON.parse(raw) as BoardJson;
+  try {
+    const parsed = typeof raw === "string" ? (JSON.parse(raw) as BoardJson) : (raw as BoardJson);
+    if (!parsed || typeof parsed !== "object" || !parsed.board) {
+      return createEmptyBoard();
+    }
+    return {
+      ...createEmptyBoard(parsed.board.widthMm || 80, parsed.board.heightMm || 60),
+      ...parsed,
+      components: Array.isArray(parsed.components) ? parsed.components : [],
+      traces: Array.isArray(parsed.traces) ? parsed.traces : [],
+      vias: Array.isArray(parsed.vias) ? parsed.vias : [],
+    };
+  } catch {
+    return createEmptyBoard();
   }
-  return raw as BoardJson;
 }
 
 const createProjectSchema = z.object({
@@ -221,21 +232,27 @@ router.put("/:id", requireAuth, async (req: AuthedRequest, res) => {
     }
 
     if (parsed.data.saveVersion && parsed.data.boardJson) {
-      const [maxRows] = await pool.query(
-        "SELECT COALESCE(MAX(version_number), 0) AS max_ver FROM project_versions WHERE project_id = ?",
-        [projectId]
-      );
-      const nextVer = ((maxRows as Array<{ max_ver: number }>)[0]?.max_ver ?? 0) + 1;
-      await pool.query(
-        `INSERT INTO project_versions (project_id, version_number, board_json, note)
-         VALUES (?, ?, ?, ?)`,
-        [
-          projectId,
-          nextVer,
-          JSON.stringify(parsed.data.boardJson),
-          parsed.data.versionNote || `Saved v${nextVer}`,
-        ]
-      );
+      const jsonStr = JSON.stringify(parsed.data.boardJson);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const [maxRows] = await pool.query(
+          "SELECT COALESCE(MAX(version_number), 0) AS max_ver FROM project_versions WHERE project_id = ?",
+          [projectId]
+        );
+        const nextVer = ((maxRows as Array<{ max_ver: number }>)[0]?.max_ver ?? 0) + 1;
+        try {
+          await pool.query(
+            `INSERT INTO project_versions (project_id, version_number, board_json, note)
+             VALUES (?, ?, ?, ?)`,
+            [projectId, nextVer, jsonStr, parsed.data.versionNote || `Saved v${nextVer}`]
+          );
+          break;
+        } catch (vErr: unknown) {
+          const mysqlErr = vErr as { code?: string };
+          if (mysqlErr.code !== "ER_DUP_ENTRY" || attempt === 2) {
+            throw vErr;
+          }
+        }
+      }
     }
 
     res.json({ ok: true, updatedAt: new Date().toISOString() });

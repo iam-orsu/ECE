@@ -146,6 +146,16 @@ function buildSolderMaskLayer(board: BoardJson, label: string): string {
     }
   }
 
+  // Expose corner mounting hole annular rings on solder mask
+  const inset = 3.2;
+  const mountOpen = ap.circle(4.32);
+  body.push(`D${mountOpen}*`);
+  for (const hx of [inset, board.board.widthMm - inset]) {
+    for (const hy of [inset, bh - inset]) {
+      body.push(`${fmtCoord(hx, hy, bh)}D03*`);
+    }
+  }
+
   return wrapGerber(label, ap, body);
 }
 

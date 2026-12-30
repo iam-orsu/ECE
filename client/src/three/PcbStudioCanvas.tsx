@@ -56,6 +56,30 @@ interface PcbStudioCanvasProps {
 
 const BOARD_THICKNESS = 1.6;
 
+/** Properly disposes Three.js geometries, materials, and canvas textures to prevent GPU memory leaks. */
+function disposeObjectTree(root: THREE.Object3D, disposeGeometry = true) {
+  const seenMats = new Set<THREE.Material>();
+  const seenGeoms = new Set<THREE.BufferGeometry>();
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments || obj instanceof THREE.LineLoop) {
+      if (disposeGeometry && obj.geometry && !seenGeoms.has(obj.geometry)) {
+        seenGeoms.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m && !seenMats.has(m)) {
+          seenMats.add(m);
+          if ("map" in m && m.map instanceof THREE.Texture) {
+            m.map.dispose();
+          }
+          m.dispose();
+        }
+      }
+    }
+  });
+}
+
 function boardToWorld(bx: number, by: number, widthMm: number, heightMm: number) {
   return { x: bx - widthMm / 2, z: by - heightMm / 2 };
 }
@@ -265,6 +289,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
 
     const draftTraceRef = useRef<TracePoint[]>([]);
     const cursorWorldRef = useRef<THREE.Vector3>(new THREE.Vector3());
+    const lastCursorEmitRef = useRef<number>(0);
 
     useImperativeHandle(ref, () => ({
       setCameraPreset: (preset) => {
@@ -647,6 +672,17 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             s.onSelect(null);
             return;
           }
+          const nearVia = s.board.vias.find(
+            (v) => Math.hypot(bp.x - v.x, bp.y - v.y) <= v.outerDiameterMm + 0.8
+          );
+          if (nearVia) {
+            s.onBoardChange(
+              { ...s.board, vias: s.board.vias.filter((v) => v.id !== nearVia.id) },
+              true
+            );
+            s.onSelect(null);
+            return;
+          }
           const trId = pickTraceId(e.clientX, e.clientY);
           if (trId) {
             s.onBoardChange(
@@ -706,7 +742,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
           x: applySnap(bp.x, e.shiftKey),
           y: applySnap(bp.y, e.shiftKey),
         };
-        s.onCursorMove(snapped);
+        const nowTs = performance.now();
+        if (nowTs - lastCursorEmitRef.current > 65) {
+          lastCursorEmitRef.current = nowTs;
+          s.onCursorMove(snapped);
+        }
 
         // Update pad magnetic ring
         if (padRingRef.current) {
@@ -879,6 +919,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         window.removeEventListener("pointerup", onPointerUp);
         renderer.domElement.removeEventListener("dblclick", onDoubleClick);
         window.removeEventListener("keydown", onKeyDown);
+        disposeObjectTree(boardGroup, true);
+        disposeObjectTree(padsGroup, true);
+        disposeObjectTree(tracesGroup, true);
+        disposeObjectTree(partsGroup, false);
+        disposeObjectTree(ghostGroup, false);
         controls.dispose();
         renderer.dispose();
         if (renderer.domElement.parentNode === host) {
@@ -894,6 +939,9 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       const tracesGroup = tracesGroupRef.current;
       if (!boardGroup || !padsGroup || !tracesGroup) return;
 
+      disposeObjectTree(boardGroup, true);
+      disposeObjectTree(padsGroup, true);
+      disposeObjectTree(tracesGroup, true);
       boardGroup.clear();
       padsGroup.clear();
       tracesGroup.clear();
@@ -1041,10 +1089,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       let cancelled = false;
       const activeIds = new Set(board.components.map((c) => c.id));
 
-      // Remove deleted components
+      // Remove deleted components and dispose their cloned materials
       for (const [id, grp] of compMeshMapRef.current.entries()) {
         if (!activeIds.has(id)) {
           partsGroup.remove(grp);
+          disposeObjectTree(grp, false);
           compMeshMapRef.current.delete(id);
         }
       }
@@ -1066,6 +1115,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
 
         if (existing) {
           partsGroup.remove(existing);
+          disposeObjectTree(existing, false);
           compMeshMapRef.current.delete(comp.id);
         }
 
@@ -1133,6 +1183,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
     useEffect(() => {
       const ghost = ghostGroupRef.current;
       if (!ghost) return;
+      disposeObjectTree(ghost, false);
       ghost.clear();
       if (!armedPart) {
         ghost.visible = false;

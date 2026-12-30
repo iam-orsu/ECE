@@ -65,6 +65,16 @@ interface EecircuitSimInstance {
 
 let simInstance: EecircuitSimInstance | null = null;
 let simStartPromise: Promise<EecircuitSimInstance> | null = null;
+let simQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueSim<T>(fn: () => Promise<T>): Promise<T> {
+  const next = simQueue.then(fn, fn);
+  simQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
 
 async function getSimulationEngine(): Promise<EecircuitSimInstance> {
   if (simInstance) return simInstance;
@@ -79,7 +89,10 @@ async function getSimulationEngine(): Promise<EecircuitSimInstance> {
     await inst.start();
     simInstance = inst;
     return inst;
-  })();
+  })().catch((err) => {
+    simStartPromise = null;
+    throw err;
+  });
 
   return simStartPromise;
 }
@@ -122,10 +135,13 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
     };
   }
 
-  const sim = await getSimulationEngine();
-  sim.setNetList(built.netlist);
-  const res = await sim.runSim();
-  const engineErrors = sim.getError().filter((e) => e.trim().length > 0);
+  const { res, engineErrors } = await enqueueSim(async () => {
+    const sim = await getSimulationEngine();
+    sim.setNetList(built.netlist);
+    const out = await sim.runSim();
+    const errs = sim.getError().filter((e) => e.trim().length > 0);
+    return { res: out, engineErrors: errs };
+  });
   if (engineErrors.length > 0) {
     for (const err of engineErrors.slice(0, 3)) {
       diagnostics.push({ level: "error", message: err });
@@ -239,10 +255,13 @@ export async function runTransientSimulation(
     };
   }
 
-  const sim = await getSimulationEngine();
-  sim.setNetList(built.netlist);
-  const res = await sim.runSim();
-  const engineErrors = sim.getError().filter((e) => e.trim().length > 0);
+  const { res, engineErrors } = await enqueueSim(async () => {
+    const sim = await getSimulationEngine();
+    sim.setNetList(built.netlist);
+    const out = await sim.runSim();
+    const errs = sim.getError().filter((e) => e.trim().length > 0);
+    return { res: out, engineErrors: errs };
+  });
 
   const timeVec = res.data.find((v) => v.name.toLowerCase() === "time");
   if (!timeVec) {

@@ -7,29 +7,57 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-only-change-me";
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === "true";
 
 let cachedGuestId: number | null = null;
+let guestInitPromise: Promise<AuthPayload> | null = null;
 
 async function getGuestUser(): Promise<AuthPayload> {
   if (cachedGuestId !== null) {
     return { userId: cachedGuestId, email: "guest@ecestudio.local", role: "student" };
   }
-
-  const [rows] = await pool.query(
-    "SELECT id, email, role FROM users WHERE email = ? LIMIT 1",
-    ["guest@ecestudio.local"]
-  );
-  const existing = (rows as Array<{ id: number; email: string; role: "student" | "admin" }>)[0];
-  if (existing) {
-    cachedGuestId = existing.id;
-    return { userId: existing.id, email: existing.email, role: existing.role };
+  if (guestInitPromise) {
+    return guestInitPromise;
   }
 
-  const [result] = await pool.query(
-    "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'student')",
-    ["Guest Student", "guest@ecestudio.local", "guest-mode-no-password"]
-  );
-  const insertId = (result as { insertId: number }).insertId;
-  cachedGuestId = insertId;
-  return { userId: insertId, email: "guest@ecestudio.local", role: "student" };
+  guestInitPromise = (async (): Promise<AuthPayload> => {
+    const findGuest = async () => {
+      const [rows] = await pool.query(
+        "SELECT id, email, role FROM users WHERE email = ? LIMIT 1",
+        ["guest@ecestudio.local"]
+      );
+      return (rows as Array<{ id: number; email: string; role: "student" | "admin" }>)[0] ?? null;
+    };
+
+    const existing = await findGuest();
+    if (existing) {
+      cachedGuestId = existing.id;
+      return { userId: existing.id, email: existing.email, role: existing.role };
+    }
+
+    try {
+      const [result] = await pool.query(
+        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'student')",
+        ["Guest Student", "guest@ecestudio.local", "guest-mode-no-password"]
+      );
+      const insertId = (result as { insertId: number }).insertId;
+      cachedGuestId = insertId;
+      return { userId: insertId, email: "guest@ecestudio.local", role: "student" as const };
+    } catch (err: unknown) {
+      const mysqlErr = err as { code?: string };
+      if (mysqlErr.code === "ER_DUP_ENTRY") {
+        const retry = await findGuest();
+        if (retry) {
+          cachedGuestId = retry.id;
+          return { userId: retry.id, email: retry.email, role: retry.role };
+        }
+      }
+      throw err;
+    }
+  })();
+
+  try {
+    return await guestInitPromise;
+  } finally {
+    guestInitPromise = null;
+  }
 }
 
 export interface AuthPayload {

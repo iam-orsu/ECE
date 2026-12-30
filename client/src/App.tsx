@@ -56,11 +56,19 @@ export const App: React.FC = () => {
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
 
   const [board, setBoard] = useState<BoardJson | null>(null);
-  const [history, setHistory] = useState<BoardJson[]>([]);
-  const [historyIdx, setHistoryIdx] = useState(0);
+  const [historyState, setHistoryState] = useState<{ items: BoardJson[]; index: number }>({
+    items: [],
+    index: 0,
+  });
+  const historyRef = useRef(historyState);
+  historyRef.current = historyState;
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const editSeqRef = useRef(0);
+  const simRunIdRef = useRef(0);
+  const tranRunIdRef = useRef(0);
 
   const [tool, setTool] = useState<StudioTool>("select");
   const [activeLayer, setActiveLayer] = useState<CopperLayer>("top");
@@ -91,15 +99,33 @@ export const App: React.FC = () => {
   const [showNetlist, setShowNetlist] = useState(false);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(msg);
-    window.setTimeout(() => setToast((c) => (c === msg ? null : c)), 2400);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const loadBoardIntoEditor = useCallback((proj: ProjectDetail) => {
+    simRunIdRef.current++;
+    tranRunIdRef.current++;
+    editSeqRef.current++;
     setActiveProject(proj);
     setBoard(proj.boardJson);
-    setHistory([proj.boardJson]);
-    setHistoryIdx(0);
+    const resetHist = { items: [proj.boardJson], index: 0 };
+    historyRef.current = resetHist;
+    setHistoryState(resetHist);
     setDirty(false);
     setSelected(null);
     setArmedPart(null);
@@ -173,30 +199,30 @@ export const App: React.FC = () => {
     if (selected) setInspectorOpen(true);
   }, [selected]);
 
-  const handleBoardChange = useCallback(
-    (next: BoardJson, recordHistory: boolean) => {
-      setBoard(next);
-      setDirty(true);
-      if (recordHistory) {
-        setHistory((prev) => {
-          const sliced = prev.slice(0, historyIdx + 1);
-          sliced.push(next);
-          return sliced.slice(-40);
-        });
-        setHistoryIdx((prev) => Math.min(prev + 1, 39));
-      }
-    },
-    [historyIdx]
-  );
+  const handleBoardChange = useCallback((next: BoardJson, recordHistory: boolean) => {
+    editSeqRef.current++;
+    setBoard(next);
+    setDirty(true);
+    if (recordHistory) {
+      const curr = historyRef.current;
+      const sliced = curr.items.slice(0, curr.index + 1);
+      sliced.push(next);
+      const capped = sliced.slice(-40);
+      const nextState = { items: capped, index: capped.length - 1 };
+      historyRef.current = nextState;
+      setHistoryState(nextState);
+    }
+  }, []);
 
   const handleRunSim = useCallback(async (targetBoard?: BoardJson) => {
     const b = targetBoard ?? board;
-    if (!b) return;
+    if (!b) return null;
+    const runId = ++simRunIdRef.current;
     setSimBusy(true);
     try {
       const res = await runBoardSimulation(b);
+      if (runId !== simRunIdRef.current) return null;
       setSimResult(res);
-      // Refresh voltage on any existing probe pins
       setProbes((prev) =>
         prev.map((p) => ({
           ...p,
@@ -215,25 +241,33 @@ export const App: React.FC = () => {
       }
       return res;
     } catch (err) {
+      if (runId !== simRunIdRef.current) return null;
       showToast(err instanceof Error ? err.message : "Simulation failed");
       return null;
     } finally {
-      setSimBusy(false);
+      if (runId === simRunIdRef.current) {
+        setSimBusy(false);
+      }
     }
   }, [board, showToast]);
 
   const handleRunWaveforms = useCallback(
     async (stopMs = tranStopMs) => {
       if (!board) return;
+      const runId = ++tranRunIdRef.current;
       setTranBusy(true);
       try {
         const preferred = probes.map((p) => p.node);
         const tr = await runTransientSimulation(board, stopMs, preferred);
+        if (runId !== tranRunIdRef.current) return;
         setTranResult(tr);
       } catch (err) {
+        if (runId !== tranRunIdRef.current) return;
         showToast(err instanceof Error ? err.message : "Waveform simulation failed");
       } finally {
-        setTranBusy(false);
+        if (runId === tranRunIdRef.current) {
+          setTranBusy(false);
+        }
       }
     },
     [board, tranStopMs, probes, showToast]
@@ -270,30 +304,41 @@ export const App: React.FC = () => {
   );
 
   const undo = useCallback(() => {
-    if (historyIdx <= 0) return;
-    const idx = historyIdx - 1;
-    setHistoryIdx(idx);
-    setBoard(history[idx]);
+    const curr = historyRef.current;
+    if (curr.index <= 0) return;
+    const idx = curr.index - 1;
+    const nextState = { items: curr.items, index: idx };
+    historyRef.current = nextState;
+    setHistoryState(nextState);
+    setBoard(curr.items[idx]);
+    editSeqRef.current++;
     setDirty(true);
-  }, [history, historyIdx]);
+  }, []);
 
   const redo = useCallback(() => {
-    if (historyIdx >= history.length - 1) return;
-    const idx = historyIdx + 1;
-    setHistoryIdx(idx);
-    setBoard(history[idx]);
+    const curr = historyRef.current;
+    if (curr.index >= curr.items.length - 1) return;
+    const idx = curr.index + 1;
+    const nextState = { items: curr.items, index: idx };
+    historyRef.current = nextState;
+    setHistoryState(nextState);
+    setBoard(curr.items[idx]);
+    editSeqRef.current++;
     setDirty(true);
-  }, [history, historyIdx]);
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!activeProject || !board) return;
+    const saveSeq = editSeqRef.current;
     setSaving(true);
     try {
       await api.updateProject(activeProject.id, {
         boardJson: board,
         saveVersion: true,
       });
-      setDirty(false);
+      if (editSeqRef.current === saveSeq) {
+        setDirty(false);
+      }
       showToast("Saved to MySQL");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Save failed");
@@ -305,17 +350,25 @@ export const App: React.FC = () => {
   const handleNewBoard = async () => {
     const name = window.prompt("New PCB board name:", `Board ${projects.length + 1}`);
     if (!name || !name.trim()) return;
-    const demo = buildDemoStudioBoard(catalog);
-    const created = await api.createProject(name.trim(), "", demo);
-    setProjects((prev) => [created.project, ...prev]);
-    loadBoardIntoEditor(created.project);
-    showToast(`Created ${name.trim()}`);
+    try {
+      const demo = buildDemoStudioBoard(catalog);
+      const created = await api.createProject(name.trim(), "", demo);
+      setProjects((prev) => [created.project, ...prev]);
+      loadBoardIntoEditor(created.project);
+      showToast(`Created ${name.trim()}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not create board");
+    }
   };
 
   const handleSwitchProject = async (id: number) => {
     if (dirty && !window.confirm("Discard unsaved changes and switch board?")) return;
-    const res = await api.getProject(id);
-    loadBoardIntoEditor(res.project);
+    try {
+      const res = await api.getProject(id);
+      loadBoardIntoEditor(res.project);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not open board");
+    }
   };
 
   const rotateSelected = useCallback(() => {
@@ -435,7 +488,11 @@ export const App: React.FC = () => {
             onClick={() => {
               const demo = buildDemoStudioBoard(catalog);
               handleBoardChange(demo, true);
+              simRunIdRef.current++;
+              tranRunIdRef.current++;
               setSimResult(null);
+              setTranResult(null);
+              setProbes([]);
               showToast("Loaded dual-LED demo board. Press Run to simulate!");
             }}
             title="Load simulatable dual-LED demo board"
@@ -564,7 +621,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="tool-btn"
-            disabled={historyIdx <= 0}
+            disabled={historyState.index <= 0}
             onClick={undo}
             title="Undo (Ctrl+Z)"
           >
@@ -573,7 +630,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="tool-btn"
-            disabled={historyIdx >= history.length - 1}
+            disabled={historyState.index >= historyState.items.length - 1}
             onClick={redo}
             title="Redo (Ctrl+Y)"
           >
@@ -1114,7 +1171,11 @@ export const App: React.FC = () => {
                 onClick={() => {
                   const demo = buildDemoStudioBoard(catalog);
                   handleBoardChange(demo, true);
+                  simRunIdRef.current++;
+                  tranRunIdRef.current++;
                   setSimResult(null);
+                  setTranResult(null);
+                  setProbes([]);
                   showToast("Reset to Dual-LED Demo Board");
                 }}
               >

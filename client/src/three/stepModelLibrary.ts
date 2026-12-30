@@ -87,6 +87,10 @@ function getOcct(): Promise<OcctInstance> {
     }) => Promise<OcctInstance>;
     occtPromise = init({
       locateFile: (file: string) => `/${file}`,
+    }).catch((err) => {
+      // Allow retry if WASM init fails temporarily
+      occtPromise = null;
+      throw err;
     });
   }
   return occtPromise;
