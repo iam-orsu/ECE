@@ -383,6 +383,52 @@ export async function loadComponentTemplate(slug: string): Promise<THREE.Group> 
   return p;
 }
 
+const haloTextureCache = new Map<string, THREE.CanvasTexture>();
+
+function getLedHaloTexture(hexColor: string): THREE.CanvasTexture {
+  const cached = haloTextureCache.get(hexColor);
+  if (cached) return cached;
+
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const c = new THREE.Color(hexColor);
+  const r = Math.round(c.r * 255);
+  const g = Math.round(c.g * 255);
+  const b = Math.round(c.b * 255);
+
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  // Saturated normal-blended glow so it pops unmistakably even over a bright white background!
+  grad.addColorStop(0.0, `rgba(${r}, ${g}, ${b}, 0.92)`);
+  grad.addColorStop(0.26, `rgba(${r}, ${g}, ${b}, 0.62)`);
+  grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.24)`);
+  grad.addColorStop(1.0, `rgba(${r}, ${g}, ${b}, 0.0)`);
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  haloTextureCache.set(hexColor, tex);
+  return tex;
+}
+
+function getLedRichColor(rawHex: string): string {
+  const lower = rawHex.toLowerCase();
+  if (lower.includes("16a34a") || lower.includes("22c55e") || lower.includes("green")) {
+    return "#00c83c";
+  }
+  if (lower.includes("eab308") || lower.includes("yellow")) {
+    return "#ffaa00";
+  }
+  if (lower.includes("2563eb") || lower.includes("3b82f6") || lower.includes("blue")) {
+    return "#1d4ed8";
+  }
+  return "#ff1a1a";
+}
+
 export function cloneComponentModel(
   template: THREE.Group,
   slug: string,
@@ -390,17 +436,32 @@ export function cloneComponentModel(
   simBrightness?: number
 ): THREE.Group {
   const clone = template.clone(true);
+  const glowStrength = simBrightness !== undefined ? simBrightness : 0;
+  const isLitLed = slug === "led" && glowStrength > 0.05;
+  const rawLedHex = typeof props?.ledColor === "string" ? props.ledColor : "#dc2626";
+  const vividHex = getLedRichColor(rawLedHex);
+
   const applyLedProps = (mat: THREE.Material) => {
     if (mat instanceof THREE.MeshPhysicalMaterial) {
-      const ledColor = typeof props?.ledColor === "string" ? props.ledColor : "#dc2626";
-      const glowStrength = simBrightness !== undefined ? simBrightness : 0;
-      mat.color.set(ledColor);
-      if (glowStrength > 0.05) {
-        mat.emissive.set(ledColor);
-        mat.emissiveIntensity = Math.min(2.2, glowStrength * 1.15);
+      if (isLitLed) {
+        // Rich, deeply saturated dome (toneMapped=false prevents ACES from washing red into pink!)
+        mat.color.set(vividHex);
+        mat.opacity = 0.96;
+        mat.transparent = true;
+        mat.roughness = 0.14;
+        mat.emissive.set(vividHex);
+        mat.emissiveIntensity = Math.min(0.95, 0.45 + glowStrength * 0.35);
+        mat.toneMapped = false;
       } else {
+        // Darker glossy unlit epoxy so ON vs OFF contrast is unmistakable
+        const offColor = new THREE.Color(rawLedHex).multiplyScalar(0.55);
+        mat.color.copy(offColor);
+        mat.opacity = 0.86;
+        mat.transparent = true;
+        mat.roughness = 0.22;
         mat.emissive.set(0x000000);
         mat.emissiveIntensity = 0;
+        mat.toneMapped = true;
       }
     }
   };
@@ -422,6 +483,59 @@ export function cloneComponentModel(
       obj.material = cloned;
     }
   });
+
+  if (isLitLed) {
+    const scaleFactor = Math.min(1.35, Math.max(0.75, glowStrength * 0.95));
+
+    // 1. Bright glowing inner LED die core
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1.35, 16, 16),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(vividHex).lerp(new THREE.Color(0xffffff), 0.38),
+        toneMapped: false,
+      })
+    );
+    core.position.set(0, 5.2, 0);
+    core.userData.keepSharedTexture = false;
+    clone.add(core);
+
+    // 2. Thick normal-blended radial halo aura (actually pops brightly over white backdrop!)
+    const haloTex = getLedHaloTexture(vividHex);
+    const haloMat = new THREE.SpriteMaterial({
+      map: haloTex,
+      transparent: true,
+      opacity: Math.min(0.9, 0.55 + glowStrength * 0.22),
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    haloMat.userData = { isCachedHaloMap: true };
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(0, 5.6, 0);
+    const auraSize = 15.5 * scaleFactor;
+    halo.scale.set(auraSize, auraSize, 1);
+    clone.add(halo);
+
+    // 3. Soft colored light spill disc directly onto the green PCB surface beneath the LED
+    const spillMat = new THREE.MeshBasicMaterial({
+      map: haloTex,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    spillMat.userData = { isCachedHaloMap: true };
+    const spill = new THREE.Mesh(new THREE.PlaneGeometry(16 * scaleFactor, 16 * scaleFactor), spillMat);
+    spill.rotation.x = -Math.PI / 2;
+    spill.position.set(0, 0.09, 0);
+    clone.add(spill);
+
+    // 4. Genuine colored PointLight illuminating neighboring copper & resistors
+    const light = new THREE.PointLight(vividHex, 14 * scaleFactor, 24, 1.8);
+    light.position.set(0, 6.2, 0);
+    clone.add(light);
+  }
+
   return clone;
 }
 

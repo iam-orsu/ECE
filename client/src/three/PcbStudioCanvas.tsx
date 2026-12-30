@@ -62,8 +62,19 @@ function disposeObjectTree(root: THREE.Object3D, disposeGeometry = true) {
   const seenMats = new Set<THREE.Material>();
   const seenGeoms = new Set<THREE.BufferGeometry>();
   root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments || obj instanceof THREE.LineLoop) {
-      if (disposeGeometry && obj.geometry && !seenGeoms.has(obj.geometry)) {
+    if (
+      obj instanceof THREE.Mesh ||
+      obj instanceof THREE.Line ||
+      obj instanceof THREE.LineSegments ||
+      obj instanceof THREE.LineLoop ||
+      obj instanceof THREE.Sprite
+    ) {
+      if (
+        disposeGeometry &&
+        !(obj instanceof THREE.Sprite) &&
+        obj.geometry &&
+        !seenGeoms.has(obj.geometry)
+      ) {
         seenGeoms.add(obj.geometry);
         obj.geometry.dispose();
       }
@@ -71,7 +82,8 @@ function disposeObjectTree(root: THREE.Object3D, disposeGeometry = true) {
       for (const m of mats) {
         if (m && !seenMats.has(m)) {
           seenMats.add(m);
-          if ("map" in m && m.map instanceof THREE.Texture) {
+          const isCached = Boolean(m.userData?.isCachedHaloMap);
+          if (!isCached && "map" in m && m.map instanceof THREE.Texture) {
             m.map.dispose();
           }
           m.dispose();
