@@ -30,6 +30,7 @@ export interface StudioLayerState {
 
 export interface PcbStudioHandle {
   setCameraPreset: (preset: "iso" | "top" | "bottom") => void;
+  capturePng: () => string | null;
 }
 
 interface PcbStudioCanvasProps {
@@ -315,6 +316,15 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             active: true,
           };
         }
+      },
+      capturePng: () => {
+        const renderer = rendererRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        if (!renderer || !scene || !camera) return null;
+        // Render right before reading pixels so preserveDrawingBuffer stays false for fast GPU perf
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL("image/png");
       },
     }));
 

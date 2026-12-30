@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   AlertTriangle,
+  ChevronDown,
   CircleDot,
   Cpu,
   Crosshair,
   Download,
+  FileJson,
+  Image as ImageIcon,
   MousePointer2,
+  Package,
   PanelRight,
   Play,
   Plus,
@@ -16,6 +20,7 @@ import {
   Square,
   Trash2,
   Undo2,
+  Upload,
   Waypoints,
   X,
 } from "lucide-react";
@@ -30,6 +35,12 @@ import type {
 import { api } from "./api";
 import { WaveformChart } from "./components/WaveformChart";
 import { buildDemoStudioBoard } from "./editor/starterBoards";
+import {
+  downloadDataUrl,
+  exportBoardJson,
+  parseImportedBoardJson,
+  sanitizeSlug,
+} from "./export/boardIO";
 import { exportGerberZip } from "./export/gerberExporter";
 import {
   runBoardSimulation,
@@ -97,6 +108,20 @@ export const App: React.FC = () => {
   const [tranBusy, setTranBusy] = useState(false);
   const [probes, setProbes] = useState<ProbePin[]>([]);
   const [showNetlist, setShowNetlist] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDocClick);
+    return () => window.removeEventListener("mousedown", onDocClick);
+  }, [exportOpen]);
 
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current !== null) {
@@ -326,6 +351,29 @@ export const App: React.FC = () => {
     editSeqRef.current++;
     setDirty(true);
   }, []);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const { board: importedBoard, title: importedTitle } = parseImportedBoardJson(text);
+      handleBoardChange(importedBoard, true);
+      simRunIdRef.current++;
+      tranRunIdRef.current++;
+      setSimResult(null);
+      setTranResult(null);
+      setProbes([]);
+      setSelected(null);
+      studioRef.current?.setCameraPreset("iso");
+      showToast(
+        `Imported ${importedTitle || file.name}. Press Run to simulate!`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not import JSON file");
+    }
+  };
 
   const handleSave = useCallback(async () => {
     if (!activeProject || !board) return;
@@ -644,20 +692,81 @@ export const App: React.FC = () => {
           >
             <PanelRight size={14} />
           </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: "none" }}
+            onChange={(e) => void handleImportFile(e)}
+          />
           <button
             type="button"
             className="tool-btn"
-            onClick={() => {
-              void exportGerberZip(board, activeProject?.title || "ece_board")
-                .then((file) => showToast(`Downloaded ${file}`))
-                .catch((err) =>
-                  showToast(err instanceof Error ? err.message : "Export failed")
-                );
-            }}
-            title="Download manufacturing-ready Gerber + Drill ZIP"
+            onClick={() => fileInputRef.current?.click()}
+            title="Import a board JSON file"
           >
-            <Download size={13} /> Gerber
+            <Upload size={13} /> Import
           </button>
+          <div className="dropdown-wrap" ref={exportMenuRef}>
+            <button
+              type="button"
+              className={`tool-btn ${exportOpen ? "active" : ""}`}
+              onClick={() => setExportOpen((o) => !o)}
+              title="Export board as JSON, PNG, or Gerber ZIP"
+            >
+              <Download size={13} /> Export <ChevronDown size={11} />
+            </button>
+            {exportOpen && (
+              <div className="dropdown-menu">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    const f = exportBoardJson(board, activeProject?.title || "ece_board");
+                    setExportOpen(false);
+                    showToast(`Exported ${f}`);
+                  }}
+                >
+                  <FileJson size={13} />
+                  <span>Board JSON (.json)</span>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    const png = studioRef.current?.capturePng();
+                    setExportOpen(false);
+                    if (!png) {
+                      showToast("Could not capture 3D PNG");
+                      return;
+                    }
+                    const f = `${sanitizeSlug(activeProject?.title || "ece_board")}.png`;
+                    downloadDataUrl(png, f);
+                    showToast(`Exported ${f}`);
+                  }}
+                >
+                  <ImageIcon size={13} />
+                  <span>3D Image (.png)</span>
+                </button>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void exportGerberZip(board, activeProject?.title || "ece_board")
+                      .then((file) => showToast(`Exported ${file}`))
+                      .catch((err) =>
+                        showToast(err instanceof Error ? err.message : "Export failed")
+                      );
+                  }}
+                >
+                  <Package size={13} />
+                  <span>Gerber + Drill (.zip)</span>
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="btn-save"
