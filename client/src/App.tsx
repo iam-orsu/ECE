@@ -156,6 +156,7 @@ export const App: React.FC = () => {
     simRunIdRef.current++;
     tranRunIdRef.current++;
     editSeqRef.current++;
+    heldButtonIdsRef.current = new Set();
     setActiveProject(proj);
     setBoard(proj.boardJson);
     const resetHist = { items: [proj.boardJson], index: 0 };
@@ -168,6 +169,7 @@ export const App: React.FC = () => {
     setTranResult(null);
     setDrcReport(null);
     setProbes([]);
+    setSimBusy(false);
   }, []);
 
   useEffect(() => {
@@ -472,13 +474,9 @@ export const App: React.FC = () => {
     try {
       const text = await file.text();
       const { board: importedBoard, title: importedTitle } = parseImportedBoardJson(text);
+      handleStopSim();
       handleBoardChange(importedBoard, true);
-      simRunIdRef.current++;
-      tranRunIdRef.current++;
-      setSimResult(null);
-      setTranResult(null);
       setDrcReport(null);
-      setProbes([]);
       setSelected(null);
       studioRef.current?.setCameraPreset("iso");
       showToast(
@@ -494,8 +492,18 @@ export const App: React.FC = () => {
     const saveSeq = editSeqRef.current;
     setSaving(true);
     try {
+      const held = heldButtonIdsRef.current;
+      const cleanBoard: BoardJson =
+        held.size > 0
+          ? {
+              ...board,
+              components: board.components.map((c) =>
+                held.has(c.id) ? { ...c, props: { ...c.props, pressed: false } } : c
+              ),
+            }
+          : board;
       await api.updateProject(activeProject.id, {
-        boardJson: board,
+        boardJson: cleanBoard,
         saveVersion: true,
       });
       if (editSeqRef.current === saveSeq) {
@@ -692,13 +700,9 @@ export const App: React.FC = () => {
             className="tool-btn"
             onClick={() => {
               const demo = buildDemoStudioBoard(catalog);
+              handleStopSim();
               handleBoardChange(demo, true);
-              simRunIdRef.current++;
-              tranRunIdRef.current++;
-              setSimResult(null);
-              setTranResult(null);
               setDrcReport(null);
-              setProbes([]);
               showToast("Loaded dual-LED demo board. Press Run to simulate!");
             }}
             title="Load simulatable dual-LED demo board"
@@ -1428,8 +1432,12 @@ export const App: React.FC = () => {
                       <span>Button Pressed (Closed)</span>
                       <input
                         type="checkbox"
-                        checked={selectedComp.props?.pressed !== false}
+                        checked={selectedComp.props?.pressed === true}
                         onChange={(e) => {
+                          if (simActive) {
+                            handleButtonPressChange(selectedComp.id, e.target.checked);
+                            return;
+                          }
                           const nextBoard = {
                             ...board,
                             components: board.components.map((c) =>
@@ -1439,9 +1447,6 @@ export const App: React.FC = () => {
                             ),
                           };
                           handleBoardChange(nextBoard, true);
-                          if (simResult) {
-                            void handleRunSim(nextBoard);
-                          }
                         }}
                       />
                     </label>
@@ -1604,6 +1609,7 @@ export const App: React.FC = () => {
                       className="mono"
                       min={30}
                       max={200}
+                      disabled={simActive}
                       value={board.board.widthMm}
                       onChange={(e) =>
                         handleBoardChange(
@@ -1629,6 +1635,7 @@ export const App: React.FC = () => {
                       className="mono"
                       min={30}
                       max={200}
+                      disabled={simActive}
                       value={board.board.heightMm}
                       onChange={(e) =>
                         handleBoardChange(
@@ -1700,13 +1707,11 @@ export const App: React.FC = () => {
                 type="button"
                 className="btn-secondary"
                 style={{ width: "100%", marginTop: 10 }}
+                disabled={simActive}
                 onClick={() => {
                   const demo = buildDemoStudioBoard(catalog);
+                  handleStopSim();
                   handleBoardChange(demo, true);
-                  simRunIdRef.current++;
-                  tranRunIdRef.current++;
-                  setSimResult(null);
-                  setTranResult(null);
                   setDrcReport(null);
                   setProbes([]);
                   showToast("Loaded Dual-LED Demo Circuit");

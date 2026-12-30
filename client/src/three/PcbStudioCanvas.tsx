@@ -1402,7 +1402,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
             stateRef.current.board.board.heightMm
           );
           const initPressOffset =
-            stillThere.catalogSlug === "push_button" && stillThere.props?.pressed === true
+            stillThere.catalogSlug === "push_button" &&
+            (stillThere.props?.pressed === true || pressedButtonRef.current === stillThere.id)
               ? -0.45
               : 0;
           clone.position.set(pos.x, initPressOffset, pos.z);
@@ -1453,9 +1454,10 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         draftTraceRef.current = [];
         if (draftLineRef.current) draftLineRef.current.visible = false;
         if (controlsRef.current) controlsRef.current.enabled = true;
-      } else if (pressedButtonRef.current) {
+      } else {
         pressedButtonRef.current = null;
         if (controlsRef.current) controlsRef.current.enabled = true;
+        if (rendererRef.current) rendererRef.current.domElement.style.cursor = "default";
       }
     }, [simActive]);
 
