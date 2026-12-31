@@ -11,12 +11,18 @@ export interface StepModelSpec {
   seatY?: number;
   /** Optional override color for translucent LED dome or body accents. */
   targetScale?: number;
+  /** Optional non-uniform X/Z scale to align CAD leads strictly onto PCB hole pitch. */
+  scaleX?: number;
+  scaleZ?: number;
+  /** Fine X/Z alignment offset (mm) after bounding-box centering so leads drop dead-center into pads. */
+  offsetX?: number;
+  offsetZ?: number;
   /** Short friendly label for compact parts rail. */
   shortLabel: string;
 }
 
 export const STEP_MODELS: Record<string, StepModelSpec> = {
-  led: { url: "/models/led.step", shortLabel: "5mm LED", seatY: -1.6 },
+  led: { url: "/models/led.step", shortLabel: "5mm LED", seatY: -1.6, offsetX: 0.19 },
   resistor: { url: "/models/resistor.step", shortLabel: "Resistor", seatY: -1.4 },
   capacitor_electrolytic: {
     url: "/models/capacitor_electrolytic.step",
@@ -31,8 +37,19 @@ export const STEP_MODELS: Record<string, StepModelSpec> = {
   diode: { url: "/models/diode.step", shortLabel: "Diode", seatY: -1.4 },
   opamp_lm741: { url: "/models/dip8.step", shortLabel: "LM741 IC", seatY: -1.5 },
   timer_555: { url: "/models/dip8.step", shortLabel: "555 Timer", seatY: -1.5 },
-  npn_transistor: { url: "/models/npn_transistor.step", shortLabel: "NPN TO-92", seatY: -1.5 },
-  push_button: { url: "/models/push_button.step", shortLabel: "Button", seatY: -1.2 },
+  npn_transistor: {
+    url: "/models/npn_transistor.step",
+    shortLabel: "NPN TO-92",
+    seatY: -1.5,
+    offsetZ: -0.54,
+  },
+  push_button: {
+    url: "/models/push_button.step",
+    shortLabel: "Button",
+    seatY: -1.2,
+    scaleX: 5.08 / 6.3,
+    scaleZ: 5.08 / 4.5,
+  },
   header_2pin: { url: "/models/header_2pin.step", shortLabel: "Header 1x2", seatY: -1.6 },
   header_4pin: { url: "/models/header_4pin.step", shortLabel: "Header 1x4", seatY: -1.6 },
   inductor: { url: "/models/inductor.step", shortLabel: "Inductor", seatY: -1.4 },
@@ -380,6 +397,14 @@ function buildGroupFromOcct(slug: string, result: OcctResult, spec: StepModelSpe
     inner.scale.setScalar(spec.targetScale);
     root.updateMatrixWorld(true);
   }
+  if (spec.scaleX || spec.scaleZ) {
+    inner.scale.set(
+      inner.scale.x * (spec.scaleX ?? 1),
+      inner.scale.y,
+      inner.scale.z * (spec.scaleZ ?? 1)
+    );
+    root.updateMatrixWorld(true);
+  }
 
   // Center X/Z nicely and align bottom of model to y = seatY
   const box = new THREE.Box3().setFromObject(inner);
@@ -387,6 +412,8 @@ function buildGroupFromOcct(slug: string, result: OcctResult, spec: StepModelSpe
   box.getCenter(center);
   inner.position.x -= center.x;
   inner.position.z -= center.z;
+  inner.position.x += spec.offsetX ?? 0;
+  inner.position.z += spec.offsetZ ?? 0;
   inner.position.y -= box.min.y;
   inner.position.y += spec.seatY ?? 0;
 
