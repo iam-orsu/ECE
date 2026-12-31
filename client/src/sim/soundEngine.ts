@@ -50,6 +50,14 @@ class LabSoundEngine {
         try {
           v.gain.gain.cancelScheduledValues(now);
           v.gain.gain.setTargetAtTime(0, now, 0.012);
+          v.osc.onended = () => {
+            try {
+              v.osc.disconnect();
+              v.gain.disconnect();
+            } catch {
+              // ignore already disconnected nodes
+            }
+          };
           v.osc.stop(now + 0.06);
         } catch {
           // ignore already stopped oscillator
@@ -91,6 +99,14 @@ class LabSoundEngine {
       try {
         v.gain.gain.cancelScheduledValues(now);
         v.gain.gain.setTargetAtTime(0, now, 0.01);
+        v.osc.onended = () => {
+          try {
+            v.osc.disconnect();
+            v.gain.disconnect();
+          } catch {
+            // ignore already disconnected nodes
+          }
+        };
         v.osc.stop(now + 0.05);
       } catch {
         // ignore already stopped oscillator

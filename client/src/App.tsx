@@ -298,11 +298,11 @@ export const App: React.FC = () => {
             showToast("Check simulation warnings");
           } else {
             const litCount = res.leds.filter((l) => l.isOn).length;
-            showToast(
-              res.leds.length > 0
-                ? `Simulated: ${litCount}/${res.leds.length} LED(s) ON`
-                : "Simulation complete"
-            );
+            const beepCount = res.buzzers.filter((bz) => bz.isOn).length;
+            const parts: string[] = [];
+            if (res.leds.length > 0) parts.push(`${litCount}/${res.leds.length} LED(s) ON`);
+            if (res.buzzers.length > 0) parts.push(`${beepCount}/${res.buzzers.length} buzzer(s) ON`);
+            showToast(parts.length > 0 ? `Simulated: ${parts.join(" · ")}` : "Simulation complete");
           }
         }
         return res;
