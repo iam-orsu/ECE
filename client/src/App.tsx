@@ -120,8 +120,17 @@ export const App: React.FC = () => {
   const [showNetlist, setShowNetlist] = useState(false);
   const [drcReport, setDrcReport] = useState<DrcReport | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [widthDraft, setWidthDraft] = useState("82");
+  const [heightDraft, setHeightDraft] = useState("56");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (board) {
+      setWidthDraft(String(board.board.widthMm));
+      setHeightDraft(String(board.board.heightMm));
+    }
+  }, [board?.board.widthMm, board?.board.heightMm]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -1655,20 +1664,40 @@ export const App: React.FC = () => {
                       className="mono"
                       min={30}
                       max={200}
+                      step={1}
                       disabled={simActive}
-                      value={board.board.widthMm}
-                      onChange={(e) =>
-                        handleBoardChange(
-                          {
-                            ...board,
-                            board: {
-                              ...board.board,
-                              widthMm: Math.min(200, Math.max(30, Number(e.target.value) || 82)),
+                      value={widthDraft}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setWidthDraft(raw);
+                        const num = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(num) && num >= 30 && num <= 200) {
+                          handleBoardChange(
+                            {
+                              ...board,
+                              board: { ...board.board, widthMm: Math.round(num) },
                             },
-                          },
-                          true
-                        )
-                      }
+                            false
+                          );
+                        }
+                      }}
+                      onBlur={() => {
+                        const num = Number(widthDraft);
+                        const nextW =
+                          widthDraft.trim() !== "" && Number.isFinite(num)
+                            ? Math.min(200, Math.max(30, Math.round(num)))
+                            : board.board.widthMm;
+                        setWidthDraft(String(nextW));
+                        if (nextW !== board.board.widthMm) {
+                          handleBoardChange(
+                            { ...board, board: { ...board.board, widthMm: nextW } },
+                            true
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
                     />
                     <span className="input-unit mono">mm</span>
                   </div>
@@ -1681,20 +1710,40 @@ export const App: React.FC = () => {
                       className="mono"
                       min={30}
                       max={200}
+                      step={1}
                       disabled={simActive}
-                      value={board.board.heightMm}
-                      onChange={(e) =>
-                        handleBoardChange(
-                          {
-                            ...board,
-                            board: {
-                              ...board.board,
-                              heightMm: Math.min(200, Math.max(30, Number(e.target.value) || 56)),
+                      value={heightDraft}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setHeightDraft(raw);
+                        const num = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(num) && num >= 30 && num <= 200) {
+                          handleBoardChange(
+                            {
+                              ...board,
+                              board: { ...board.board, heightMm: Math.round(num) },
                             },
-                          },
-                          true
-                        )
-                      }
+                            false
+                          );
+                        }
+                      }}
+                      onBlur={() => {
+                        const num = Number(heightDraft);
+                        const nextH =
+                          heightDraft.trim() !== "" && Number.isFinite(num)
+                            ? Math.min(200, Math.max(30, Math.round(num)))
+                            : board.board.heightMm;
+                        setHeightDraft(String(nextH));
+                        if (nextH !== board.board.heightMm) {
+                          handleBoardChange(
+                            { ...board, board: { ...board.board, heightMm: nextH } },
+                            true
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                      }}
                     />
                     <span className="input-unit mono">mm</span>
                   </div>
