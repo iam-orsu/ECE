@@ -609,7 +609,51 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         return null;
       };
 
-      const updateDraftLine = (cursorBoard: TracePoint) => {
+      /** Snaps a point to the nearest exact 0/45/90-degree ray from anchor. */
+      const snapTraceAngle = (anchor: TracePoint, target: TracePoint): TracePoint => {
+        const dx = target.x - anchor.x;
+        const dy = target.y - anchor.y;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (Math.hypot(dx, dy) < 0.05) return target;
+        const octant = ((Math.round((Math.atan2(dy, dx) * 4) / Math.PI) % 8) + 8) % 8;
+        if (octant === 0 || octant === 4) {
+          return { x: Number(target.x.toFixed(2)), y: anchor.y };
+        }
+        if (octant === 2 || octant === 6) {
+          return { x: anchor.x, y: Number(target.y.toFixed(2)) };
+        }
+        const d = Number(((absX + absY) / 2).toFixed(2));
+        return {
+          x: Number((anchor.x + Math.sign(dx) * d).toFixed(2)),
+          y: Number((anchor.y + Math.sign(dy) * d).toFixed(2)),
+        };
+      };
+
+      /** Connects anchor to target (e.g. a pad) using a straight 90-degree leg + clean 45-degree leg. */
+      const route45Elbow = (anchor: TracePoint, target: TracePoint): TracePoint[] => {
+        const dx = target.x - anchor.x;
+        const dy = target.y - anchor.y;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < 0.08 || absY < 0.08 || Math.abs(absX - absY) < 0.08) {
+          return [target];
+        }
+        if (absX > absY) {
+          const elbow: TracePoint = {
+            x: Number((anchor.x + Math.sign(dx) * (absX - absY)).toFixed(2)),
+            y: anchor.y,
+          };
+          return [elbow, target];
+        }
+        const elbow: TracePoint = {
+          x: anchor.x,
+          y: Number((anchor.y + Math.sign(dy) * (absY - absX)).toFixed(2)),
+        };
+        return [elbow, target];
+      };
+
+      const updateDraftLine = (previewTail: TracePoint[]) => {
         const line = draftLineRef.current;
         if (!line) return;
         const pts = draftTraceRef.current;
@@ -619,7 +663,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
         const { widthMm, heightMm } = stateRef.current.board.board;
         const y = stateRef.current.activeLayer === "top" ? 0.08 : -BOARD_THICKNESS - 0.08;
-        const vecs = [...pts, cursorBoard].map((p) => {
+        const vecs = [...pts, ...previewTail].map((p) => {
           const w = boardToWorld(p.x, p.y, widthMm, heightMm);
           return new THREE.Vector3(w.x, y, w.z);
         });
@@ -756,14 +800,20 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
 
         if (s.tool === "trace") {
           const padHit = findNearestPad(bp.x, bp.y, 2.2);
-          const pt = padHit ?? snapped;
           if (draftTraceRef.current.length === 0) {
-            draftTraceRef.current = [pt];
-            updateDraftLine(pt);
+            const startPt = padHit ?? snapped;
+            draftTraceRef.current = [startPt];
+            updateDraftLine([]);
           } else {
             const last = draftTraceRef.current[draftTraceRef.current.length - 1];
-            if (Math.hypot(pt.x - last.x, pt.y - last.y) < 0.1) return;
-            const nextPts = [...draftTraceRef.current, pt];
+            const segmentPts: TracePoint[] = padHit
+              ? e.shiftKey
+                ? [padHit]
+                : route45Elbow(last, padHit)
+              : [e.shiftKey ? snapped : snapTraceAngle(last, snapped)];
+            const endPt = segmentPts[segmentPts.length - 1];
+            if (Math.hypot(endPt.x - last.x, endPt.y - last.y) < 0.1) return;
+            const nextPts = [...draftTraceRef.current, ...segmentPts];
             if (padHit) {
               s.onBoardChange(
                 {
@@ -782,10 +832,10 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
                 true
               );
               draftTraceRef.current = [];
-              updateDraftLine(pt);
+              updateDraftLine([]);
             } else {
               draftTraceRef.current = nextPts;
-              updateDraftLine(pt);
+              updateDraftLine([]);
             }
           }
           return;
@@ -949,7 +999,13 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
 
         if (draftTraceRef.current.length > 0) {
-          updateDraftLine(snapped);
+          const last = draftTraceRef.current[draftTraceRef.current.length - 1];
+          const previewTail: TracePoint[] = padHit
+            ? e.shiftKey
+              ? [padHit]
+              : route45Elbow(last, padHit)
+            : [e.shiftKey ? snapped : snapTraceAngle(last, snapped)];
+          updateDraftLine(previewTail);
         }
 
         // Hover pointer feedback on interactive controls during Simulation Mode

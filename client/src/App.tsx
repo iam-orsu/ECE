@@ -1103,7 +1103,7 @@ export const App: React.FC = () => {
                 : netHighlight.netNode !== null
                   ? `Highlighted Net N${netHighlight.netNode} (${netHighlight.traceIds.size} trace(s), ${netHighlight.viaIds.size} via(s))`
                   : tool === "trace"
-                  ? `Click pads to route ${activeLayer} trace (double-click to finish)`
+                  ? `Trace (${activeLayer}): 90°/45° snap · Shift freehand · Double-click to finish`
                   : tool === "via"
                     ? "Click board to place via hole"
                     : tool === "probe"
