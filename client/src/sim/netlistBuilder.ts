@@ -15,8 +15,19 @@ export interface NetlistBuildResult {
   viaToNode: Record<string, string>; // viaId -> node ("0", "1", ...)
   nodeLabels: Record<string, string>; // node -> friendly summary
   leds: Array<{ compId: string; ref: string; color: string; ammeterName: string; nAnode: string; nCathode: string }>;
+  buzzers: Array<{ compId: string; ref: string; freqHz: number; nPos: string; nNeg: string }>;
   sources: Array<{ compId: string; ref: string; voltageV: number; spiceName: string }>;
   diagnostics: SimDiagnostic[];
+}
+
+function parseFrequencyHz(raw: string, fallback = 880): number {
+  const m = raw.trim().match(/^([0-9]*\.?[0-9]+)\s*(k|khz|hz)?$/i);
+  if (!m) return fallback;
+  const val = parseFloat(m[1]);
+  if (!Number.isFinite(val) || val <= 0) return fallback;
+  const unit = (m[2] || "").toLowerCase();
+  if (unit === "k" || unit === "khz") return Math.min(4000, Math.max(120, val * 1000));
+  return Math.min(4000, Math.max(120, val));
 }
 
 class DisjointSet {
@@ -289,6 +300,7 @@ export function buildSpiceNetlist(
   // Emit SPICE netlist lines
   const lines: string[] = ["* ECE Studio Auto-Generated SPICE Netlist"];
   const leds: NetlistBuildResult["leds"] = [];
+  const buzzers: NetlistBuildResult["buzzers"] = [];
   const sources: NetlistBuildResult["sources"] = [];
   let hasPowerSource = false;
   let hasLm741 = false;
@@ -493,6 +505,21 @@ export function buildSpiceNetlist(
       continue;
     }
 
+    if (slug === "buzzer") {
+      const nPos = nodeOf(comp, "1");
+      const nNeg = nodeOf(comp, "2");
+      const freqHz = parseFrequencyHz(comp.value, 880);
+      lines.push(`R_BZ_${safeRef} ${nPos} ${nNeg} 1k`);
+      buzzers.push({
+        compId: comp.id,
+        ref: comp.ref,
+        freqHz,
+        nPos,
+        nNeg,
+      });
+      continue;
+    }
+
     if (slug === "esp32_devkit_outline") {
       skippedMcus.push(comp.ref);
     }
@@ -588,6 +615,7 @@ export function buildSpiceNetlist(
     viaToNode,
     nodeLabels,
     leds,
+    buzzers,
     sources,
     diagnostics,
   };

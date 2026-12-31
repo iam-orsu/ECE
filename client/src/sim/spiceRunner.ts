@@ -19,6 +19,14 @@ export interface SourceReading {
   currentMa: number;
 }
 
+export interface BuzzerReading {
+  compId: string;
+  ref: string;
+  freqHz: number;
+  voltageV: number;
+  isOn: boolean;
+}
+
 export interface SimulationSummary {
   ok: boolean;
   engine: "ngspice-wasm";
@@ -30,9 +38,11 @@ export interface SimulationSummary {
   traceToNode: Record<string, string>;
   viaToNode: Record<string, string>;
   leds: LedReading[];
+  buzzers: BuzzerReading[];
   sources: SourceReading[];
   diagnostics: SimDiagnostic[];
   ledStateMap: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
+  buzzerStateMap: Record<string, { isOn: boolean; freqHz: number; voltageV: number }>;
   ranAt: string;
 }
 
@@ -129,8 +139,16 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
         isReverse: false,
       })),
       sources: [],
+      buzzers: built.buzzers.map((b) => ({
+        compId: b.compId,
+        ref: b.ref,
+        freqHz: b.freqHz,
+        voltageV: 0,
+        isOn: false,
+      })),
       diagnostics,
       ledStateMap: {},
+      buzzerStateMap: {},
       ranAt: new Date().toISOString(),
     };
   }
@@ -229,6 +247,20 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
     };
   });
 
+  const buzzerStateMap: SimulationSummary["buzzerStateMap"] = {};
+  const buzzers: BuzzerReading[] = built.buzzers.map((b) => {
+    const dropV = Math.abs(voltageOf(b.nPos) - voltageOf(b.nNeg));
+    const isOn = dropV >= 1.5;
+    buzzerStateMap[b.compId] = { isOn, freqHz: b.freqHz, voltageV: dropV };
+    return {
+      compId: b.compId,
+      ref: b.ref,
+      freqHz: b.freqHz,
+      voltageV: dropV,
+      isOn,
+    };
+  });
+
   return {
     ok: engineErrors.length === 0,
     engine: "ngspice-wasm",
@@ -240,9 +272,11 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
     traceToNode: built.traceToNode,
     viaToNode: built.viaToNode,
     leds,
+    buzzers,
     sources,
     diagnostics,
     ledStateMap,
+    buzzerStateMap,
     ranAt: new Date().toISOString(),
   };
 }

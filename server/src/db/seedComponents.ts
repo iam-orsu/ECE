@@ -366,6 +366,26 @@ export const STARTER_COMPONENTS: SeedComponent[] = [
     spiceModelTemplate: null,
   },
   {
+    slug: "buzzer",
+    name: "Piezo Buzzer (Sound)",
+    category: "connector",
+    defaultValue: "880Hz",
+    refPrefix: "BZ",
+    description: "Active piezo sound buzzer (+ / -). Makes real audio when powered in simulation!",
+    footprint: {
+      widthMm: 12.2,
+      heightMm: 12.2,
+      bodyShape: "circle",
+      bodyColor: "#111827",
+      silkscreenLabel: "BZ",
+      pads: [
+        { id: "1", label: "+", x: -3.81, y: 0, width: 1.8, height: 1.8, drill: 0.9, shape: "rect", pinType: "anode" },
+        { id: "2", label: "-", x: 3.81, y: 0, width: 1.8, height: 1.8, drill: 0.9, shape: "circle", pinType: "cathode" },
+      ],
+    },
+    spiceModelTemplate: "R{ref} {n1} {n2} 1k",
+  },
+  {
     slug: "opamp_lm741",
     name: "Op-Amp (LM741 DIP-8)",
     category: "ic",

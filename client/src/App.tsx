@@ -25,6 +25,8 @@ import {
   Trash2,
   Undo2,
   Upload,
+  Volume2,
+  VolumeX,
   Waypoints,
   X,
 } from "lucide-react";
@@ -49,6 +51,7 @@ import { exportGerberZip } from "./export/gerberExporter";
 import { exportBomCsv, exportCplCsv } from "./export/manufacturingCsv";
 import { runBoardDrc, type DrcReport } from "./pcb/drcChecker";
 import { buildSpiceNetlist } from "./sim/netlistBuilder";
+import { soundEngine } from "./sim/soundEngine";
 import {
   runBoardSimulation,
   runTransientSimulation,
@@ -119,6 +122,7 @@ export const App: React.FC = () => {
   const [probes, setProbes] = useState<ProbePin[]>([]);
   const [showNetlist, setShowNetlist] = useState(false);
   const [drcReport, setDrcReport] = useState<DrcReport | null>(null);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [widthDraft, setWidthDraft] = useState("82");
   const [heightDraft, setHeightDraft] = useState("56");
@@ -315,9 +319,35 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  useEffect(() => {
+    soundEngine.setMuted(soundMuted);
+  }, [soundMuted]);
+
+  useEffect(() => {
+    if (!simResult) {
+      soundEngine.stopAll();
+      return;
+    }
+    const tones = simResult.buzzers
+      .filter((b) => b.isOn)
+      .map((b) => ({
+        id: b.compId,
+        freqHz: b.freqHz,
+        volume: Math.min(1, b.voltageV / 9),
+      }));
+    soundEngine.sync(tones);
+  }, [simResult, soundMuted]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopAll();
+    };
+  }, []);
+
   const handleStopSim = useCallback(() => {
     simRunIdRef.current++;
     tranRunIdRef.current++;
+    soundEngine.stopAll();
     if (heldButtonIdsRef.current.size > 0 && boardRef.current) {
       const held = heldButtonIdsRef.current;
       heldButtonIdsRef.current = new Set();
@@ -1106,6 +1136,7 @@ export const App: React.FC = () => {
             layers={layers}
             simActive={simActive}
             simLedStates={simResult?.ledStateMap}
+            simBuzzerStates={simResult?.buzzerStateMap}
             drcIssues={drcReport?.issues}
             highlightedTraceIds={netHighlight.traceIds}
             highlightedViaIds={netHighlight.viaIds}
@@ -1216,6 +1247,18 @@ export const App: React.FC = () => {
                   ngspice Simulation
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {simResult.buzzers.length > 0 && (
+                    <button
+                      type="button"
+                      className="sim-link-btn"
+                      onClick={() => setSoundMuted((m) => !m)}
+                      title={soundMuted ? "Unmute buzzer audio" : "Mute buzzer audio"}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10.5 }}
+                    >
+                      {soundMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                      {soundMuted ? "Muted" : "Sound"}
+                    </button>
+                  )}
                   {probes.length > 0 && (
                     <button
                       type="button"
@@ -1287,6 +1330,28 @@ export const App: React.FC = () => {
                 </div>
               ) : (
                 <>
+                  {simResult.buzzers.length > 0 && (
+                    <div className="sim-block">
+                      <div className="sim-label">Buzzers (Audio)</div>
+                      {simResult.buzzers.map((bz) => (
+                        <div key={bz.compId} className="sim-row">
+                          <span className="sim-row-name">
+                            <span
+                              className="led-dot"
+                              style={{
+                                background: bz.isOn ? "#0284c7" : "#cbd5e1",
+                              }}
+                            />
+                            {bz.ref}
+                          </span>
+                          <span className={`mono sim-row-val ${bz.isOn ? "on" : ""}`}>
+                            {bz.isOn ? "BEEP" : "OFF"} · {Math.round(bz.freqHz)} Hz ·{" "}
+                            {bz.voltageV.toFixed(2)} V
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {simResult.leds.length > 0 && (
                     <div className="sim-block">
                       <div className="sim-label">LEDs</div>
@@ -1409,10 +1474,12 @@ export const App: React.FC = () => {
                     <label>
                       {selectedComp.catalogSlug === "power_dc"
                         ? "Voltage (e.g. 9V, 5V)"
-                        : selectedComp.catalogSlug === "resistor" ||
-                            selectedComp.catalogSlug === "potentiometer"
-                          ? "Resistance (e.g. 330, 10k)"
-                          : "Value"}
+                        : selectedComp.catalogSlug === "buzzer"
+                          ? "Tone Frequency (e.g. 440Hz, 880Hz, 1.5kHz)"
+                          : selectedComp.catalogSlug === "resistor" ||
+                              selectedComp.catalogSlug === "potentiometer"
+                            ? "Resistance (e.g. 330, 10k)"
+                            : "Value"}
                     </label>
                     <input
                       value={selectedComp.value}

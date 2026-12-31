@@ -1,0 +1,421 @@
+{
+  "title": "Push Button Buzzer Doorbell",
+  "exportedAt": "2026-12-31T03:30:40.512Z",
+  "app": "Instacks ECE Simulations",
+  "boardJson": {
+    "schemaVersion": 1,
+    "units": "mm",
+    "board": {
+      "widthMm": 96,
+      "heightMm": 56,
+      "gridMm": 1.27,
+      "layers": 2,
+      "solderMaskColor": "#1c2026",
+      "silkscreenText": "INSTACKS SOUND LAB"
+    },
+    "components": [
+      {
+        "id": "cmp_tlxskdc",
+        "catalogSlug": "power_dc",
+        "ref": "BT1",
+        "value": "9V",
+        "x": 18,
+        "y": 28,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 10,
+          "heightMm": 6,
+          "bodyShape": "rect",
+          "bodyColor": "#3b2323",
+          "silkscreenLabel": "DC",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -2.54,
+              "y": 0,
+              "width": 2,
+              "height": 2,
+              "drill": 1,
+              "shape": "rect",
+              "pinType": "power"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 2.54,
+              "y": 0,
+              "width": 2,
+              "height": 2,
+              "drill": 1,
+              "shape": "circle",
+              "pinType": "ground"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_5vp86po",
+        "catalogSlug": "push_button",
+        "ref": "SW1",
+        "value": "PUSH",
+        "x": 42,
+        "y": 20,
+        "rotation": 0,
+        "side": "top",
+        "props": {
+          "pressed": false
+        },
+        "footprint": {
+          "widthMm": 7.2,
+          "heightMm": 7.2,
+          "bodyShape": "rect",
+          "bodyColor": "#334155",
+          "silkscreenLabel": "BTN",
+          "pads": [
+            {
+              "id": "1",
+              "label": "1",
+              "x": -2.54,
+              "y": -2.54,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "x": 2.54,
+              "y": -2.54,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "3",
+              "label": "3",
+              "x": -2.54,
+              "y": 2.54,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "4",
+              "label": "4",
+              "x": 2.54,
+              "y": 2.54,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_ly0yytx",
+        "catalogSlug": "buzzer",
+        "ref": "BZ1",
+        "value": "880Hz",
+        "x": 66,
+        "y": 18,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 12.2,
+          "heightMm": 12.2,
+          "bodyShape": "circle",
+          "bodyColor": "#111827",
+          "silkscreenLabel": "BZ",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -3.81,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "rect",
+              "pinType": "anode"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 3.81,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "cathode"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_0ccof87",
+        "catalogSlug": "resistor",
+        "ref": "R1",
+        "value": "330",
+        "x": 60,
+        "y": 36,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 12.7,
+          "heightMm": 4.2,
+          "bodyShape": "rect",
+          "bodyColor": "#b8956a",
+          "silkscreenLabel": "R",
+          "pads": [
+            {
+              "id": "1",
+              "label": "1",
+              "x": -5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "x": 5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_l48ddbx",
+        "catalogSlug": "led",
+        "ref": "LED1",
+        "value": "Green",
+        "x": 80,
+        "y": 36,
+        "rotation": 90,
+        "side": "top",
+        "props": {
+          "ledColor": "#16a34a"
+        },
+        "footprint": {
+          "widthMm": 6.2,
+          "heightMm": 6.2,
+          "bodyShape": "circle",
+          "bodyColor": "#ef4444",
+          "silkscreenLabel": "LED",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "circle",
+              "pinType": "anode"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "rect",
+              "pinType": "cathode"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_wx72svq",
+        "catalogSlug": "ground",
+        "ref": "GND1",
+        "value": "0V",
+        "x": 42,
+        "y": 46,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 5,
+          "heightMm": 5,
+          "bodyShape": "circle",
+          "bodyColor": "#1f2937",
+          "silkscreenLabel": "GND",
+          "pads": [
+            {
+              "id": "1",
+              "label": "GND",
+              "x": 0,
+              "y": 0,
+              "width": 2.2,
+              "height": 2.2,
+              "drill": 1,
+              "shape": "circle",
+              "pinType": "ground"
+            }
+          ]
+        }
+      }
+    ],
+    "traces": [
+      {
+        "id": "tr_rhnw6da",
+        "net": "VIN",
+        "layer": "top",
+        "widthMm": 0.85,
+        "points": [
+          {
+            "x": 15.46,
+            "y": 28
+          },
+          {
+            "x": 15.46,
+            "y": 17.46
+          },
+          {
+            "x": 39.46,
+            "y": 17.46
+          }
+        ]
+      },
+      {
+        "id": "tr_iukf4t5",
+        "net": "VSW",
+        "layer": "top",
+        "widthMm": 0.8,
+        "points": [
+          {
+            "x": 44.54,
+            "y": 17.46
+          },
+          {
+            "x": 62.19,
+            "y": 17.46
+          },
+          {
+            "x": 62.19,
+            "y": 18
+          }
+        ]
+      },
+      {
+        "id": "tr_jud8non",
+        "net": "VSW",
+        "layer": "top",
+        "widthMm": 0.75,
+        "points": [
+          {
+            "x": 49,
+            "y": 17.46
+          },
+          {
+            "x": 49,
+            "y": 36
+          },
+          {
+            "x": 54.92,
+            "y": 36
+          }
+        ]
+      },
+      {
+        "id": "tr_8i4g68l",
+        "net": "LEDA",
+        "layer": "top",
+        "widthMm": 0.7,
+        "points": [
+          {
+            "x": 65.08,
+            "y": 36
+          },
+          {
+            "x": 74,
+            "y": 36
+          },
+          {
+            "x": 74,
+            "y": 34.73
+          },
+          {
+            "x": 80,
+            "y": 34.73
+          }
+        ]
+      },
+      {
+        "id": "tr_wxn7fqg",
+        "net": "GND",
+        "layer": "bottom",
+        "widthMm": 0.9,
+        "points": [
+          {
+            "x": 20.54,
+            "y": 28
+          },
+          {
+            "x": 20.54,
+            "y": 46
+          },
+          {
+            "x": 42,
+            "y": 46
+          },
+          {
+            "x": 80,
+            "y": 46
+          },
+          {
+            "x": 80,
+            "y": 37.27
+          }
+        ]
+      },
+      {
+        "id": "tr_9mz5gm7",
+        "net": "GND",
+        "layer": "bottom",
+        "widthMm": 0.8,
+        "points": [
+          {
+            "x": 80,
+            "y": 46
+          },
+          {
+            "x": 88,
+            "y": 46
+          },
+          {
+            "x": 88,
+            "y": 18
+          },
+          {
+            "x": 69.81,
+            "y": 18
+          }
+        ]
+      }
+    ],
+    "vias": []
+  }
+}

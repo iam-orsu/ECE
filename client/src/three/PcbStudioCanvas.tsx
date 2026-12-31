@@ -48,6 +48,7 @@ interface PcbStudioCanvasProps {
   layers: StudioLayerState;
   simActive?: boolean;
   simLedStates?: Record<string, { isOn: boolean; brightness: number; currentMa: number }>;
+  simBuzzerStates?: Record<string, { isOn: boolean; freqHz: number; voltageV: number }>;
   drcIssues?: DrcIssue[];
   highlightedTraceIds?: Set<string>;
   highlightedViaIds?: Set<string>;
@@ -259,6 +260,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       layers,
       simActive = false,
       simLedStates,
+      simBuzzerStates,
       drcIssues = [],
       highlightedTraceIds,
       highlightedViaIds,
@@ -1426,7 +1428,12 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         const wPos = boardToWorld(comp.x, comp.y, widthMm, heightMm);
         const existing = compMeshMapRef.current.get(comp.id);
         const ledColor = typeof comp.props?.ledColor === "string" ? comp.props.ledColor : "";
-        const simBrightness = simLedStates?.[comp.id]?.brightness ?? 0;
+        const simBrightness =
+          comp.catalogSlug === "buzzer"
+            ? simBuzzerStates?.[comp.id]?.isOn
+              ? 1
+              : 0
+            : simLedStates?.[comp.id]?.brightness ?? 0;
         const pressedOffset =
           comp.catalogSlug === "push_button" &&
           (comp.props?.pressed === true || pressedButtonRef.current === comp.id)
@@ -1482,7 +1489,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       return () => {
         cancelled = true;
       };
-    }, [board.components, board.board.widthMm, board.board.heightMm, layers.components, simLedStates]);
+    }, [board.components, board.board.widthMm, board.board.heightMm, layers.components, simLedStates, simBuzzerStates]);
 
     // Update selection ring (hidden during Simulation Mode so hardware feels live, not selected)
     useEffect(() => {

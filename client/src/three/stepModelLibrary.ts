@@ -46,6 +46,7 @@ export const SHORT_LABELS: Record<string, string> = {
   ground: "Ground",
   vcc: "VCC Rail",
   switch_toggle: "Switch",
+  buzzer: "Buzzer",
 };
 
 interface OcctBrepFace {
@@ -161,6 +162,62 @@ function createProceduralFallback(slug: string): THREE.Group {
     for (const px of [-2.54, 0, 2.54]) {
       const pin = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.0, 0.25), brass);
       pin.position.set(px, -0.6, 0);
+      group.add(pin);
+    }
+    return group;
+  }
+
+  if (slug === "buzzer") {
+    // Realistic 12mm cylindrical active piezo buzzer with recessed brass diaphragm
+    const darkPlastic = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      metalness: 0.12,
+      roughness: 0.42,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 6.0, 7.6, 32), darkPlastic);
+    body.position.y = 3.8;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Top raised rim ring leaving a visible sound port cavity
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(4.4, 1.45, 14, 32),
+      new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.38, metalness: 0.15 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 7.55;
+    group.add(rim);
+
+    // Shiny brass piezo disc inside the sound hole
+    const diaphragm = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.2, 0.25, 28),
+      new THREE.MeshStandardMaterial({ color: 0xd4a94d, metalness: 0.88, roughness: 0.22 })
+    );
+    diaphragm.position.y = 7.35;
+    group.add(diaphragm);
+
+    // Small center dark acoustic pinhole dot
+    const pinhole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 0.32, 18),
+      new THREE.MeshBasicMaterial({ color: 0x090d16 })
+    );
+    pinhole.position.y = 7.42;
+    group.add(pinhole);
+
+    // Plus (+) polarity badge on rim
+    const plusMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const pBarH = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 0.35), plusMat);
+    pBarH.position.set(-3.6, 8.95, 0);
+    group.add(pBarH);
+    const pBarV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 1.4), plusMat);
+    pBarV.position.set(-3.6, 8.95, 0);
+    group.add(pBarV);
+
+    // Standard 7.62mm pitch through-hole leads
+    for (const px of [-3.81, 3.81]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 2.6, 12), brass);
+      pin.position.set(px, -0.9, 0);
       group.add(pin);
     }
     return group;
@@ -633,6 +690,31 @@ export function cloneComponentModel(
     const light = new THREE.PointLight(vividHex, 14 * scaleFactor, 24, 1.8);
     light.position.set(0, 6.2, 0);
     clone.add(light);
+  }
+
+  if (slug === "buzzer" && glowStrength > 0.05) {
+    // Crisp blue concentric acoustic wave rings hovering above the sounding buzzer
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x0284c7,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    for (const [r, y, op] of [
+      [3.4, 9.5, 0.9],
+      [5.4, 10.7, 0.6],
+      [7.4, 12.0, 0.35],
+    ] as Array<[number, number, number]>) {
+      const mat = ringMat.clone();
+      mat.opacity = op;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.38, r, 36), mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = y;
+      ring.userData.isSoundWave = true;
+      clone.add(ring);
+    }
+    ringMat.dispose();
   }
 
   // Add a crisp rotary wiper indicator on top of the potentiometer so turning it is visible in 3D
