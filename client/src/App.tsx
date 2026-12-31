@@ -750,9 +750,24 @@ export const App: React.FC = () => {
               setTool("select");
               setActiveLayer("top");
               studioRef.current?.setCameraPreset("iso");
-              showToast("Cleared! Fresh empty board ready (Ctrl+Z to undo).");
+              if (activeProject) {
+                const saveSeq = editSeqRef.current;
+                setSaving(true);
+                void api
+                  .updateProject(activeProject.id, { boardJson: fresh, saveVersion: true })
+                  .then(() => {
+                    if (editSeqRef.current === saveSeq) setDirty(false);
+                    showToast("Cleared & saved! Fresh empty board ready (Ctrl+Z to undo).");
+                  })
+                  .catch(() => {
+                    showToast("Cleared locally (click Save to persist).");
+                  })
+                  .finally(() => setSaving(false));
+              } else {
+                showToast("Cleared! Fresh empty board ready (Ctrl+Z to undo).");
+              }
             }}
-            title="Erase everything and start with a fresh empty board"
+            title="Erase everything, save, and start with a fresh empty board"
           >
             <Eraser size={12} /> Clear
           </button>
