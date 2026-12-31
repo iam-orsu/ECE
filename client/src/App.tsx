@@ -166,6 +166,7 @@ export const App: React.FC = () => {
     setDirty(false);
     setSelected(null);
     setArmedPart(null);
+    setTool("select");
     setSimResult(null);
     setTranResult(null);
     setDrcReport(null);
@@ -479,6 +480,8 @@ export const App: React.FC = () => {
       handleBoardChange(importedBoard, true);
       setDrcReport(null);
       setSelected(null);
+      setArmedPart(null);
+      setTool("select");
       studioRef.current?.setCameraPreset("iso");
       showToast(
         `Imported ${importedTitle || file.name}. Press Run to simulate!`
@@ -704,6 +707,8 @@ export const App: React.FC = () => {
               handleStopSim();
               handleBoardChange(demo, true);
               setDrcReport(null);
+              setTool("select");
+              setArmedPart(null);
               showToast("Loaded dual-LED demo board. Press Run to simulate!");
             }}
             title="Load simulatable dual-LED demo board"
@@ -1754,6 +1759,8 @@ export const App: React.FC = () => {
                   handleStopSim();
                   handleBoardChange(demo, true);
                   setDrcReport(null);
+                  setTool("select");
+                  setArmedPart(null);
                   setProbes([]);
                   showToast("Loaded Dual-LED Demo Circuit");
                 }}

@@ -535,7 +535,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       // Raycasting helpers
       const raycaster = new THREE.Raycaster();
       const ndc = new THREE.Vector2();
-      const boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const boardPlaneTop = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const boardPlaneBottom = new THREE.Plane(new THREE.Vector3(0, 1, 0), BOARD_THICKNESS);
 
       const getBoardPlaneHit = (clientX: number, clientY: number): THREE.Vector3 | null => {
         const rect = renderer.domElement.getBoundingClientRect();
@@ -543,7 +544,8 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(ndc, camera);
         const hit = new THREE.Vector3();
-        return raycaster.ray.intersectPlane(boardPlane, hit);
+        const activePlane = camera.position.y < -0.5 ? boardPlaneBottom : boardPlaneTop;
+        return raycaster.ray.intersectPlane(activePlane, hit);
       };
 
       const findNearestPadInfo = (
