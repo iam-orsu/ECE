@@ -1,0 +1,697 @@
+{
+  "title": "NE555 LED Blinker",
+  "exportedAt": "2026-12-31T03:26:48.467Z",
+  "app": "Instacks ECE Simulations",
+  "boardJson": {
+    "schemaVersion": 1,
+    "units": "mm",
+    "board": {
+      "widthMm": 102,
+      "heightMm": 68,
+      "gridMm": 1.27,
+      "layers": 2,
+      "solderMaskColor": "#1e3a8a",
+      "silkscreenText": "INSTACKS 555 BLINKER"
+    },
+    "components": [
+      {
+        "id": "cmp_bqr8cim",
+        "catalogSlug": "power_dc",
+        "ref": "BT1",
+        "value": "9V",
+        "x": 14,
+        "y": 24,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 10,
+          "heightMm": 6,
+          "bodyShape": "rect",
+          "bodyColor": "#3b2323",
+          "silkscreenLabel": "DC",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -2.54,
+              "y": 0,
+              "width": 2,
+              "height": 2,
+              "drill": 1,
+              "shape": "rect",
+              "pinType": "power"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 2.54,
+              "y": 0,
+              "width": 2,
+              "height": 2,
+              "drill": 1,
+              "shape": "circle",
+              "pinType": "ground"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_gqn5u1w",
+        "catalogSlug": "ground",
+        "ref": "GND1",
+        "value": "0V",
+        "x": 14,
+        "y": 56,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 5,
+          "heightMm": 5,
+          "bodyShape": "circle",
+          "bodyColor": "#1f2937",
+          "silkscreenLabel": "GND",
+          "pads": [
+            {
+              "id": "1",
+              "label": "GND",
+              "x": 0,
+              "y": 0,
+              "width": 2.2,
+              "height": 2.2,
+              "drill": 1,
+              "shape": "circle",
+              "pinType": "ground"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_8kji7bt",
+        "catalogSlug": "timer_555",
+        "ref": "U1",
+        "value": "NE555",
+        "x": 52,
+        "y": 34,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 9.8,
+          "heightMm": 10.5,
+          "bodyShape": "ic",
+          "bodyColor": "#18181b",
+          "silkscreenLabel": "NE555",
+          "pads": [
+            {
+              "id": "1",
+              "label": "GND",
+              "x": -3.81,
+              "y": -3.81,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "rect",
+              "pinType": "io"
+            },
+            {
+              "id": "2",
+              "label": "TRIG",
+              "x": -3.81,
+              "y": -1.27,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "3",
+              "label": "OUT",
+              "x": -3.81,
+              "y": 1.27,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "4",
+              "label": "RST",
+              "x": -3.81,
+              "y": 3.81,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "5",
+              "label": "CV",
+              "x": 3.81,
+              "y": 3.81,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "6",
+              "label": "THR",
+              "x": 3.81,
+              "y": 1.27,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "7",
+              "label": "DIS",
+              "x": 3.81,
+              "y": -1.27,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            },
+            {
+              "id": "8",
+              "label": "VCC",
+              "x": 3.81,
+              "y": -3.81,
+              "width": 1.8,
+              "height": 1.5,
+              "drill": 0.8,
+              "shape": "oval",
+              "pinType": "io"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_4lowmdl",
+        "catalogSlug": "resistor",
+        "ref": "R1",
+        "value": "1k",
+        "x": 32,
+        "y": 12,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 12.7,
+          "heightMm": 4.2,
+          "bodyShape": "rect",
+          "bodyColor": "#b8956a",
+          "silkscreenLabel": "R",
+          "pads": [
+            {
+              "id": "1",
+              "label": "1",
+              "x": -5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "x": 5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_vw3609v",
+        "catalogSlug": "resistor",
+        "ref": "R2",
+        "value": "10k",
+        "x": 32,
+        "y": 22,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 12.7,
+          "heightMm": 4.2,
+          "bodyShape": "rect",
+          "bodyColor": "#b8956a",
+          "silkscreenLabel": "R",
+          "pads": [
+            {
+              "id": "1",
+              "label": "1",
+              "x": -5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "x": 5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_dterjo6",
+        "catalogSlug": "capacitor_electrolytic",
+        "ref": "C1",
+        "value": "1uF",
+        "x": 32,
+        "y": 46,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 7.5,
+          "heightMm": 7.5,
+          "bodyShape": "circle",
+          "bodyColor": "#1e3a8a",
+          "silkscreenLabel": "C+",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "rect",
+              "pinType": "anode"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "circle",
+              "pinType": "cathode"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_6td3o8m",
+        "catalogSlug": "resistor",
+        "ref": "R3",
+        "value": "330",
+        "x": 74,
+        "y": 34,
+        "rotation": 0,
+        "side": "top",
+        "footprint": {
+          "widthMm": 12.7,
+          "heightMm": 4.2,
+          "bodyShape": "rect",
+          "bodyColor": "#b8956a",
+          "silkscreenLabel": "R",
+          "pads": [
+            {
+              "id": "1",
+              "label": "1",
+              "x": -5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "x": 5.08,
+              "y": 0,
+              "width": 1.8,
+              "height": 1.8,
+              "drill": 0.9,
+              "shape": "circle",
+              "pinType": "passive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmp_7qx9xgq",
+        "catalogSlug": "led",
+        "ref": "LED1",
+        "value": "Red",
+        "x": 89,
+        "y": 34,
+        "rotation": 90,
+        "side": "top",
+        "props": {
+          "ledColor": "#ef4444"
+        },
+        "footprint": {
+          "widthMm": 6.2,
+          "heightMm": 6.2,
+          "bodyShape": "circle",
+          "bodyColor": "#ef4444",
+          "silkscreenLabel": "LED",
+          "pads": [
+            {
+              "id": "1",
+              "label": "+",
+              "x": -1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "circle",
+              "pinType": "anode"
+            },
+            {
+              "id": "2",
+              "label": "-",
+              "x": 1.27,
+              "y": 0,
+              "width": 1.7,
+              "height": 1.7,
+              "drill": 0.85,
+              "shape": "rect",
+              "pinType": "cathode"
+            }
+          ]
+        }
+      }
+    ],
+    "traces": [
+      {
+        "id": "tr_4poplwq",
+        "net": "VCC",
+        "layer": "top",
+        "widthMm": 0.8,
+        "points": [
+          {
+            "x": 11.46,
+            "y": 24
+          },
+          {
+            "x": 11.46,
+            "y": 6
+          },
+          {
+            "x": 60,
+            "y": 6
+          },
+          {
+            "x": 60,
+            "y": 30.19
+          },
+          {
+            "x": 55.81,
+            "y": 30.19
+          }
+        ]
+      },
+      {
+        "id": "tr_2633bjk",
+        "net": "VCC",
+        "layer": "top",
+        "widthMm": 0.75,
+        "points": [
+          {
+            "x": 26.92,
+            "y": 6
+          },
+          {
+            "x": 26.92,
+            "y": 12
+          }
+        ]
+      },
+      {
+        "id": "tr_tfbgfq6",
+        "net": "GND",
+        "layer": "bottom",
+        "widthMm": 0.85,
+        "points": [
+          {
+            "x": 16.54,
+            "y": 24
+          },
+          {
+            "x": 16.54,
+            "y": 56
+          },
+          {
+            "x": 14,
+            "y": 56
+          },
+          {
+            "x": 89,
+            "y": 56
+          },
+          {
+            "x": 89,
+            "y": 35.27
+          }
+        ]
+      },
+      {
+        "id": "tr_lfwd6b6",
+        "net": "GND",
+        "layer": "bottom",
+        "widthMm": 0.7,
+        "points": [
+          {
+            "x": 33.27,
+            "y": 56
+          },
+          {
+            "x": 33.27,
+            "y": 46
+          }
+        ]
+      },
+      {
+        "id": "tr_rs1vn6z",
+        "net": "GND",
+        "layer": "bottom",
+        "widthMm": 0.7,
+        "points": [
+          {
+            "x": 16.54,
+            "y": 27
+          },
+          {
+            "x": 48.19,
+            "y": 27
+          },
+          {
+            "x": 48.19,
+            "y": 30.19
+          }
+        ]
+      },
+      {
+        "id": "tr_9qookuy",
+        "net": "DIS",
+        "layer": "bottom",
+        "widthMm": 0.65,
+        "points": [
+          {
+            "x": 37.08,
+            "y": 12
+          },
+          {
+            "x": 41,
+            "y": 12
+          },
+          {
+            "x": 41,
+            "y": 22
+          },
+          {
+            "x": 37.08,
+            "y": 22
+          }
+        ]
+      },
+      {
+        "id": "tr_fjcy5rf",
+        "net": "DIS",
+        "layer": "bottom",
+        "widthMm": 0.65,
+        "points": [
+          {
+            "x": 41,
+            "y": 12
+          },
+          {
+            "x": 64,
+            "y": 12
+          },
+          {
+            "x": 64,
+            "y": 32.73
+          },
+          {
+            "x": 55.81,
+            "y": 32.73
+          }
+        ]
+      },
+      {
+        "id": "tr_ffagogw",
+        "net": "TIMING",
+        "layer": "top",
+        "widthMm": 0.65,
+        "points": [
+          {
+            "x": 26.92,
+            "y": 22
+          },
+          {
+            "x": 26.92,
+            "y": 46
+          },
+          {
+            "x": 30.73,
+            "y": 46
+          }
+        ]
+      },
+      {
+        "id": "tr_3tpgnaq",
+        "net": "TIMING",
+        "layer": "top",
+        "widthMm": 0.65,
+        "points": [
+          {
+            "x": 26.92,
+            "y": 32.73
+          },
+          {
+            "x": 48.19,
+            "y": 32.73
+          }
+        ]
+      },
+      {
+        "id": "tr_pbyp5wd",
+        "net": "TIMING",
+        "layer": "bottom",
+        "widthMm": 0.65,
+        "points": [
+          {
+            "x": 26.92,
+            "y": 46
+          },
+          {
+            "x": 26.92,
+            "y": 42
+          },
+          {
+            "x": 61,
+            "y": 42
+          },
+          {
+            "x": 61,
+            "y": 35.27
+          },
+          {
+            "x": 55.81,
+            "y": 35.27
+          }
+        ]
+      },
+      {
+        "id": "tr_djs82um",
+        "net": "OUT",
+        "layer": "top",
+        "widthMm": 0.75,
+        "points": [
+          {
+            "x": 48.19,
+            "y": 35.27
+          },
+          {
+            "x": 44,
+            "y": 35.27
+          },
+          {
+            "x": 44,
+            "y": 43
+          },
+          {
+            "x": 68.92,
+            "y": 43
+          },
+          {
+            "x": 68.92,
+            "y": 34
+          }
+        ]
+      },
+      {
+        "id": "tr_bh2r72v",
+        "net": "LED_A",
+        "layer": "top",
+        "widthMm": 0.7,
+        "points": [
+          {
+            "x": 79.08,
+            "y": 34
+          },
+          {
+            "x": 83,
+            "y": 34
+          },
+          {
+            "x": 83,
+            "y": 32.73
+          },
+          {
+            "x": 89,
+            "y": 32.73
+          }
+        ]
+      }
+    ],
+    "vias": [
+      {
+        "id": "via_ky8gi3s",
+        "x": 26.92,
+        "y": 46,
+        "outerDiameterMm": 1.5,
+        "drillDiameterMm": 0.75,
+        "net": "TIMING"
+      },
+      {
+        "id": "via_gzmmtru",
+        "x": 16.54,
+        "y": 27,
+        "outerDiameterMm": 1.4,
+        "drillDiameterMm": 0.7,
+        "net": "GND"
+      }
+    ]
+  }
+}
