@@ -139,7 +139,16 @@ export async function runBoardSimulation(board: BoardJson): Promise<SimulationSu
     const sim = await getSimulationEngine();
     sim.setNetList(built.netlist);
     const out = await sim.runSim();
-    const errs = sim.getError().filter((e) => e.trim().length > 0);
+    const rawErrs = sim.getError().filter((e) => e.trim().length > 0);
+    const tranOpOk = rawErrs.some((e) => e.toLowerCase().includes("transient op finished successfully"));
+    const errs = tranOpOk
+      ? rawErrs.filter(
+          (e) =>
+            !e.startsWith("Note:") &&
+            !e.toLowerCase().includes("gmin stepping") &&
+            !e.toLowerCase().includes("source stepping")
+        )
+      : rawErrs;
     return { res: out, engineErrors: errs };
   });
   if (engineErrors.length > 0) {
@@ -259,7 +268,16 @@ export async function runTransientSimulation(
     const sim = await getSimulationEngine();
     sim.setNetList(built.netlist);
     const out = await sim.runSim();
-    const errs = sim.getError().filter((e) => e.trim().length > 0);
+    const rawErrs = sim.getError().filter((e) => e.trim().length > 0);
+    const tranOpOk = rawErrs.some((e) => e.toLowerCase().includes("transient op finished successfully"));
+    const errs = tranOpOk
+      ? rawErrs.filter(
+          (e) =>
+            !e.startsWith("Note:") &&
+            !e.toLowerCase().includes("gmin stepping") &&
+            !e.toLowerCase().includes("source stepping")
+        )
+      : rawErrs;
     return { res: out, engineErrors: errs };
   });
 

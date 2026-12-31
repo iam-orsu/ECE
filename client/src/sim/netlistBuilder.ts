@@ -291,6 +291,8 @@ export function buildSpiceNetlist(
   const leds: NetlistBuildResult["leds"] = [];
   const sources: NetlistBuildResult["sources"] = [];
   let hasPowerSource = false;
+  let hasLm741 = false;
+  let hasTimer555 = false;
 
   const nodeOf = (comp: BoardComponent, padId: string) =>
     padToNode[`${comp.id}:${padId}`] ?? "0";
@@ -462,7 +464,36 @@ export function buildSpiceNetlist(
       continue;
     }
 
-    if (slug === "timer_555" || slug === "esp32_devkit_outline" || slug === "opamp_lm741") {
+    if (slug === "opamp_lm741") {
+      // DIP-8 pinout: 1=N1, 2=IN-, 3=IN+, 4=V-, 5=N2, 6=OUT, 7=V+, 8=NC
+      const nInM = nodeOf(comp, "2");
+      const nInP = nodeOf(comp, "3");
+      const nVm = nodeOf(comp, "4");
+      const nOut = nodeOf(comp, "6");
+      const nVp = nodeOf(comp, "7");
+      lines.push(`X_${safeRef} ${nInP} ${nInM} ${nVp} ${nVm} ${nOut} LM741_SUB`);
+      hasLm741 = true;
+      continue;
+    }
+
+    if (slug === "timer_555") {
+      // DIP-8 pinout: 1=GND, 2=TRIG, 3=OUT, 4=RST, 5=CV, 6=THR, 7=DIS, 8=VCC
+      const nGnd = nodeOf(comp, "1");
+      const nTrig = nodeOf(comp, "2");
+      const nOut = nodeOf(comp, "3");
+      const nRst = nodeOf(comp, "4");
+      const nCv = nodeOf(comp, "5");
+      const nThr = nodeOf(comp, "6");
+      const nDis = nodeOf(comp, "7");
+      const nVcc = nodeOf(comp, "8");
+      lines.push(
+        `X_${safeRef} ${nGnd} ${nTrig} ${nOut} ${nRst} ${nCv} ${nThr} ${nDis} ${nVcc} NE555_SUB`
+      );
+      hasTimer555 = true;
+      continue;
+    }
+
+    if (slug === "esp32_devkit_outline") {
       skippedMcus.push(comp.ref);
     }
   }
@@ -470,7 +501,7 @@ export function buildSpiceNetlist(
   if (skippedMcus.length > 0) {
     diagnostics.push({
       level: "info",
-      message: `${skippedMcus.join(", ")} skipped in DC analog solve (IC / MCU firmware simulation arrives next).`,
+      message: `${skippedMcus.join(", ")} skipped in analog solve (MCU firmware simulation arrives in Phase 2).`,
     });
   }
 
@@ -494,10 +525,53 @@ export function buildSpiceNetlist(
   lines.push(".model LED_BLUE D(IS=1e-32 N=1.7 RS=3)");
   lines.push(".model D1N4148 D(IS=2.52e-9 N=1.752 RS=0.568)");
   lines.push(".model Q2N2222 NPN(IS=1e-14 BF=200 VAF=100)");
+
+  if (hasLm741) {
+    lines.push("");
+    lines.push("* LM741 Behavioral Op-Amp (pins: IN+ IN- V+ V- OUT)");
+    lines.push(".subckt LM741_SUB inp inm vp vm out");
+    lines.push("Rin inp inm 2Meg");
+    lines.push("Rbp inp vm 100Meg");
+    lines.push("Rbm inm vm 100Meg");
+    lines.push("Gamp 0 nint value={1e5 * V(inp,inm) / 1e6}");
+    lines.push("Rint nint 0 1Meg");
+    lines.push("Cint nint 0 15.9n");
+    lines.push("Bmid nmid 0 V={(V(vp)+V(vm))*0.5}");
+    lines.push("Bhalf nhalf 0 V={max(0.5, (V(vp)-V(vm))*0.5 - 1.2)}");
+    lines.push("Bout nout_int 0 V={V(nmid) + V(nhalf)*tanh(V(nint)/max(0.5, V(nhalf)))}");
+    lines.push("Rout nout_int out 75");
+    lines.push(".ends LM741_SUB");
+  }
+
+  if (hasTimer555) {
+    lines.push("");
+    lines.push("* NE555 Behavioral Timer (pins: GND TRIG OUT RST CV THR DIS VCC)");
+    lines.push(".subckt NE555_SUB gnd trig out rst cv thr dis vcc");
+    lines.push("Rdiv1 vcc cv 5k");
+    lines.push("Rdiv2 cv nlow 5k");
+    lines.push("Rdiv3 nlow gnd 5k");
+    lines.push("Rtrig trig gnd 100Meg");
+    lines.push("Rthr thr gnd 100Meg");
+    lines.push("Rrst rst vcc 100k");
+    lines.push("Bset nset 0 V={0.5*(1 + tanh((V(nlow)-V(trig))*30))}");
+    lines.push("Bclr nclr 0 V={0.5*(1 + tanh((V(thr)-V(cv))*30))}");
+    lines.push("Bnrst nrst 0 V={0.5*(1 + tanh((0.7-V(rst,gnd))*30))}");
+    lines.push("Bq_d nqd 0 V={(1 - V(nrst)) * 0.5 * (1 + tanh(12 * (V(nq) - 0.5 + 1.5*(V(nset) - V(nclr)))))}");
+    lines.push("Rq nqd nq 100");
+    lines.push("Cq nq 0 100p");
+    lines.push("Rqg nq 0 100Meg");
+    lines.push("Boutsig nout_i 0 V={V(gnd) + max(0.05, V(vcc,gnd) - 1.2) * V(nq)}");
+    lines.push("Rout nout_i out 25");
+    lines.push("Bdis_ctrl ndis 0 V={1 - V(nq)}");
+    lines.push("Sdis dis gnd ndis 0 SW_DIS");
+    lines.push(".model SW_DIS SW(Vt=0.5 Vh=0.05 Ron=15 Roff=10Meg)");
+    lines.push(".ends NE555_SUB");
+  }
+
   lines.push("");
   if (analysis === "tran") {
     const stepMs = Number((tranStopMs / 200).toFixed(4));
-    lines.push(`.tran ${stepMs}m ${tranStopMs}m`);
+    lines.push(`.tran ${stepMs}m ${tranStopMs}m${hasTimer555 ? " uic" : ""}`);
   } else {
     lines.push(".op");
   }
