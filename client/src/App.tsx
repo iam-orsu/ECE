@@ -1150,6 +1150,7 @@ export const App: React.FC = () => {
             onBoardChange={handleBoardChange}
             onPartPlaced={() => setArmedPart(null)}
             onCursorMove={setCursorMm}
+            onBoardClick={() => setInspectorOpen(true)}
           />
 
           <div className="viewport-overlay">

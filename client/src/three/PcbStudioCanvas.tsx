@@ -67,6 +67,7 @@ interface PcbStudioCanvasProps {
   onBoardChange: (next: BoardJson, recordHistory: boolean) => void;
   onPartPlaced: () => void;
   onCursorMove: (pos: TracePoint) => void;
+  onBoardClick?: () => void;
 }
 
 const BOARD_THICKNESS = 1.6;
@@ -274,6 +275,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onBoardChange,
       onPartPlaced,
       onCursorMove,
+      onBoardClick,
     },
     ref
   ) => {
@@ -324,6 +326,7 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onBoardChange,
       onPartPlaced,
       onCursorMove,
+      onBoardClick,
     });
     stateRef.current = {
       board,
@@ -343,9 +346,11 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
       onBoardChange,
       onPartPlaced,
       onCursorMove,
+      onBoardClick,
     };
 
     const pressedButtonRef = useRef<string | null>(null);
+    const boardClickDownRef = useRef<{ x: number; y: number } | null>(null);
 
     const dragRef = useRef<{
       id: string;
@@ -936,6 +941,16 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         }
 
         s.onSelect(null);
+        if (
+          s.tool === "select" &&
+          !s.armedPart &&
+          bp.x >= 0 &&
+          bp.x <= s.board.board.widthMm &&
+          bp.y >= 0 &&
+          bp.y <= s.board.board.heightMm
+        ) {
+          boardClickDownRef.current = { x: e.clientX, y: e.clientY };
+        }
       };
 
       const onPointerMove = (e: PointerEvent) => {
@@ -1037,10 +1052,18 @@ export const PcbStudioCanvas = React.forwardRef<PcbStudioHandle, PcbStudioCanvas
         stateRef.current.onButtonPressChange?.(btnId, false);
       };
 
-      const onPointerUp = () => {
+      const onPointerUp = (e: PointerEvent) => {
         if (pressedButtonRef.current) {
+          boardClickDownRef.current = null;
           releaseHeldButton();
           return;
+        }
+        if (boardClickDownRef.current) {
+          const down = boardClickDownRef.current;
+          boardClickDownRef.current = null;
+          if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
+            stateRef.current.onBoardClick?.();
+          }
         }
         if (!dragRef.current) return;
         const drag = dragRef.current;
